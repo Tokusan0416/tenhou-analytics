@@ -1473,6 +1473,16 @@ def main():
         ]
         available = [c for c in display_cols if c in filtered_games.columns]
         ddf = filtered_games[available].copy()
+
+        # 天鳳ビューワーリンクを生成（seat変換前に）
+        if "game_id" in ddf.columns and "seat" in ddf.columns:
+            ddf["牌譜"] = ddf.apply(
+                lambda r: (
+                    f"https://tenhou.net/4/?log={r['game_id']}&tw={int(r['seat'])}"
+                ),
+                axis=1,
+            )
+
         if "seat" in ddf.columns:
             ddf["seat"] = ddf["seat"].map(SEAT_LABELS)
         if "dan" in ddf.columns:
@@ -1526,7 +1536,14 @@ def main():
         # game_idは表示不要
         if "game_id" in ddf.columns:
             ddf = ddf.drop(columns=["game_id"])
-        st.dataframe(ddf, use_container_width=True, hide_index=True)
+        st.dataframe(
+            ddf,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "牌譜": st.column_config.LinkColumn("牌譜", display_text="再生"),
+            },
+        )
 
 
 if __name__ == "__main__":
