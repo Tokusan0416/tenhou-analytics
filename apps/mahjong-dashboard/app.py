@@ -21,7 +21,6 @@ from charts import (
     render_outcome_waterfall,
     render_radar_chart,
     render_rank_distribution,
-    render_rank_trend,
     render_rate_chart,
     render_round_score_bar,
     render_scatter_with_trend,
@@ -1024,15 +1023,7 @@ def main():
     with tab_trend:
         period = st.radio("集計単位", ["日別", "月別", "年別"], horizontal=True)
 
-        # 1行目: 平均順位推移
-        st.subheader(f"平均順位推移（{period}）")
-        fig = render_rank_trend(filtered_games, period)
-        if fig:
-            st.plotly_chart(fig, use_container_width=True)
-
-        st.divider()
-
-        # 2行目: 指標推移（アガリ率/放銃率/リーチ率/副露率）
+        # 1行目: 指標推移（アガリ率/放銃率/リーチ率/副露率）
         st.subheader(f"指標推移（{period}）")
         fig = render_trend_chart(rounds, filtered_games, period)
         if fig:
@@ -1225,18 +1216,217 @@ def main():
 
     # --- 対局履歴タブ ---
     with tab_history:
-        st.subheader("累積ポイント推移")
-        st.plotly_chart(
-            render_cumulative_point_chart(filtered_games), use_container_width=True
+        history_unit = st.radio(
+            "表示単位",
+            ["対局別", "日別", "月別"],
+            horizontal=True,
+            key="history_unit",
         )
 
-        col_rate, col_dan = st.columns(2)
-        with col_rate:
-            st.subheader("Rate推移")
-            st.plotly_chart(render_rate_chart(filtered_games), use_container_width=True)
-        with col_dan:
-            st.subheader("段位推移")
-            st.plotly_chart(render_dan_chart(filtered_games), use_container_width=True)
+        if history_unit == "対局別":
+            # 対局単位: 既存のチャート
+            st.subheader("累積ポイント推移")
+            st.plotly_chart(
+                render_cumulative_point_chart(filtered_games),
+                use_container_width=True,
+            )
+
+            col_rate, col_dan = st.columns(2)
+            with col_rate:
+                st.subheader("Rate推移")
+                st.plotly_chart(
+                    render_rate_chart(filtered_games), use_container_width=True
+                )
+            with col_dan:
+                st.subheader("段位推移")
+                st.plotly_chart(
+                    render_dan_chart(filtered_games), use_container_width=True
+                )
+        else:
+            # 日別/月別: 期間集約チャート
+            gm = filtered_games.copy()
+            if "game_date_jst" in gm.columns:
+                gm["_date"] = pd.to_datetime(gm["game_date_jst"])
+                fmt = "%m/%d" if history_unit == "日別" else "%Y-%m"
+                gm["_period"] = gm["_date"].dt.strftime(fmt)
+                agg = (
+                    gm.sort_values("game_order")
+                    .groupby("_period", sort=False)
+                    .agg(
+                        avg_rank=("final_rank", "mean"),
+                        total_point=("final_point", "sum"),
+                        last_rate=("rate", "last"),
+                        last_dan=("dan", "last"),
+                        games=("final_rank", "count"),
+                    )
+                    .reset_index()
+                )
+                agg["cumulative_point"] = agg["total_point"].cumsum()
+
+                # 累積ポイント
+                st.subheader(f"累積ポイント推移（{history_unit}）")
+                fig = go.Figure()
+                fig.add_trace(
+                    go.Bar(
+                        x=agg["_period"],
+                        y=agg["total_point"],
+                        marker_color=[
+                            COLORS["positive"] if v >= 0 else COLORS["negative"]
+                            for v in agg["total_point"]
+                        ],
+                        name="期間ポイント",
+                        hovertemplate="%{x}<br>ポイント: %{y:+.1f}<br>対局数: %{customdata}<extra></extra>",
+                        customdata=agg["games"],
+                    )
+                )
+                fig.add_trace(
+                    go.Scatter(
+                        x=agg["_period"],
+                        y=agg["cumulative_point"],
+                        mode="lines+markers",
+                        line={"color": COLORS["primary"], "width": 2},
+                        marker={"size": 6},
+                        name="累積",
+                        yaxis="y2",
+                    )
+                )
+                fig.add_hline(
+                    y=0,
+                    line_dash="dash",
+                    line_color=COLORS["neutral"],
+                    opacity=0.3,
+                )
+                fig.update_layout(
+                    yaxis={"title": "期間ポイント"},
+                    yaxis2={
+                        "title": "累積ポイント",
+                        "overlaying": "y",
+                        "side": "right",
+                    },
+                    height=350,
+                    margin={"t": 30, "b": 50},
+                    legend={
+                        "orientation": "h",
+                        "yanchor": "bottom",
+                        "y": 1.02,
+                        "xanchor": "right",
+                        "x": 1,
+                    },
+                )
+                st.plotly_chart(fig, use_container_width=True)
+
+                # 平均順位
+                st.divider()
+                st.subheader(f"平均順位推移（{history_unit}）")
+                fig = go.Figure(
+                    data=[
+                        go.Bar(
+                            x=agg["_period"],
+                            y=agg["avg_rank"],
+                            marker_color=[
+                                COLORS["positive"] if v <= 2.5 else COLORS["negative"]
+                                for v in agg["avg_rank"]
+                            ],
+                            text=[f"{v:.2f}" for v in agg["avg_rank"]],
+                            textposition="auto",
+                            hovertemplate="平均順位: %{y:.2f}<br>対局数: %{customdata}<extra></extra>",
+                            customdata=agg["games"],
+                        )
+                    ]
+                )
+                fig.add_hline(
+                    y=2.5,
+                    line_dash="dash",
+                    line_color=COLORS["neutral"],
+                    opacity=0.5,
+                )
+                fig.update_layout(
+                    yaxis_title="平均順位",
+                    yaxis={"autorange": "reversed"},
+                    height=300,
+                    margin={"t": 30, "b": 50},
+                )
+                st.plotly_chart(fig, use_container_width=True)
+
+                # Rate/段位
+                st.divider()
+                col_rate, col_dan = st.columns(2)
+                with col_rate:
+                    st.subheader(f"Rate推移（{history_unit}）")
+                    fig = go.Figure(
+                        data=[
+                            go.Scatter(
+                                x=agg["_period"],
+                                y=agg["last_rate"],
+                                mode="lines+markers",
+                                line={"color": COLORS["secondary"], "width": 2},
+                                marker={"size": 6},
+                            )
+                        ]
+                    )
+                    fig.update_layout(
+                        yaxis_title="Rate",
+                        height=300,
+                        margin={"t": 30, "b": 50},
+                    )
+                    st.plotly_chart(fig, use_container_width=True)
+                with col_dan:
+                    DAN_LABELS_CHART = {
+                        0: "新人",
+                        1: "９級",
+                        2: "８級",
+                        3: "７級",
+                        4: "６級",
+                        5: "５級",
+                        6: "４級",
+                        7: "３級",
+                        8: "２級",
+                        9: "１級",
+                        10: "初段",
+                        11: "二段",
+                        12: "三段",
+                        13: "四段",
+                        14: "五段",
+                        15: "六段",
+                        16: "七段",
+                        17: "八段",
+                        18: "九段",
+                        19: "十段",
+                        20: "天鳳",
+                    }
+                    st.subheader(f"段位推移（{history_unit}）")
+                    fig = go.Figure(
+                        data=[
+                            go.Scatter(
+                                x=agg["_period"],
+                                y=agg["last_dan"],
+                                mode="lines+markers",
+                                line={"color": COLORS["purple"], "width": 2},
+                                marker={"size": 6},
+                                text=[
+                                    DAN_LABELS_CHART.get(d, str(d))
+                                    for d in agg["last_dan"]
+                                ],
+                                hovertemplate="%{x}<br>段位: %{text}<extra></extra>",
+                            )
+                        ]
+                    )
+                    dan_vals = sorted(agg["last_dan"].unique())
+                    fig.update_layout(
+                        yaxis_title="段位",
+                        yaxis={
+                            "tickmode": "array",
+                            "tickvals": dan_vals,
+                            "ticktext": [
+                                DAN_LABELS_CHART.get(d, str(d)) for d in dan_vals
+                            ],
+                        },
+                        height=300,
+                        margin={"t": 30, "b": 50},
+                    )
+                    st.plotly_chart(fig, use_container_width=True)
+
+        st.divider()
 
         st.subheader("対局結果一覧")
         DAN_LABELS = {
