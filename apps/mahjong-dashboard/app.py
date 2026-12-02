@@ -1533,15 +1533,18 @@ def main():
                 "cumulative_point": "累積pt",
             }
         )
-        # game_idは表示不要
+        # game_idは表示不要、牌譜カラムを最後に
         if "game_id" in ddf.columns:
             ddf = ddf.drop(columns=["game_id"])
+        if "牌譜" in ddf.columns:
+            cols = [c for c in ddf.columns if c != "牌譜"] + ["牌譜"]
+            ddf = ddf[cols]
         st.dataframe(
             ddf,
             use_container_width=True,
             hide_index=True,
             column_config={
-                "牌譜": st.column_config.LinkColumn("牌譜", display_text="再生"),
+                "牌譜": st.column_config.LinkColumn("牌譜", display_text="▶"),
             },
         )
 
