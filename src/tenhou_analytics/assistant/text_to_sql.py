@@ -13,6 +13,7 @@ from tenhou_analytics.assistant.schema_context import build_schema_context
 DEFAULT_PROJECT = os.environ.get("GCP_PROJECT_ID", "invertible-vine-477701-j8")
 DEFAULT_MODEL = "claude-haiku-4-5-20251001"
 MAX_BYTES_BILLED = 1_000_000_000  # 1GB
+MAX_RETRIES = 2
 
 _SYSTEM_PROMPT = """\
 あなたは麻雀成績分析のSQLアシスタントです。
@@ -23,8 +24,21 @@ _SYSTEM_PROMPT = """\
 - テーブル名はデータセット名付きで記述すること（例: tenhou_marts.mart_player_stats）
 - BigQuery Standard SQLの構文を使用すること
 - SQLのみを出力し、説明は不要。```sql ブロックで囲むこと
-- 自分のデータを分析する場合は is_me = TRUE でフィルタすること
+- 各テーブルのカラム一覧をよく確認し、存在するカラムのみ使用すること
 - 日本語のカラム説明を参考に適切なカラムを選択すること
+
+## SQL生成の注意点
+- サブクエリやCTEで先に行を絞り込んでから集計すること（例: 直近N戦→サブクエリでLIMIT→外側でAVG）
+- ORDER BYにはSELECTまたはGROUP BYに含まれるカラムのみ使用すること
+- 集計関数と非集計カラムを混在させないこと
+
+## テーブルの使い分け
+- mart_game_results: 自分の対局結果一覧。既に自分のデータのみ（is_meフィルタ不要）
+- mart_player_stats: プレイヤー別の集計済みスタッツ。自分のデータは is_me = TRUE でフィルタ
+- mart_yaku_stats: 役別のアガリ集計。自分のデータは is_me = TRUE でフィルタ
+- fct_round_player_stats: 局×プレイヤーの詳細データ。自分のデータは is_me = TRUE でフィルタ
+- 対局数・順位の集計には mart_game_results を優先的に使うこと
+- 局単位の詳細分析には fct_round_player_stats を使うこと
 
 ## 利用可能なテーブル
 {schema_context}
@@ -95,22 +109,37 @@ def _format_query_result(rows: list[dict], max_rows: int = 50) -> str:
     return "\n".join(lines)
 
 
-def generate_sql(question: str, *, model: str | None = None) -> str:
-    """自然言語からSQLを生成する。"""
+def generate_sql(
+    question: str,
+    *,
+    model: str | None = None,
+    messages: list[dict] | None = None,
+) -> tuple[str, list[dict]]:
+    """自然言語からSQLを生成する。
+
+    Returns:
+        (sql, messages): 生成されたSQLと会話履歴
+    """
     client = anthropic.Anthropic()
     schema_context = build_schema_context()
+
+    if messages is None:
+        messages = [{"role": "user", "content": question}]
 
     response = client.messages.create(
         model=model or DEFAULT_MODEL,
         max_tokens=1024,
         system=_SYSTEM_PROMPT.format(schema_context=schema_context),
-        messages=[{"role": "user", "content": question}],
+        messages=messages,
     )
 
     raw_text = response.content[0].text
     sql = _extract_sql(raw_text)
     _validate_sql(sql)
-    return sql
+
+    # 会話履歴を更新（リトライ時に使う）
+    updated_messages = [*messages, {"role": "assistant", "content": raw_text}]
+    return sql, updated_messages
 
 
 def execute_sql(sql: str, *, project: str | None = None) -> list[dict]:
@@ -162,15 +191,36 @@ def ask(
 ) -> dict:
     """質問 → SQL生成 → 実行 → 要約 の一連のパイプラインを実行する。
 
+    BQエラー時はエラーメッセージをLLMにフィードバックしてリトライする。
+
     Returns:
         {"sql": str, "rows": list[dict], "summary": str}
     """
-    sql = generate_sql(question, model=model)
+    sql, messages = generate_sql(question, model=model)
 
-    if verbose:
-        print(f"\n--- 生成SQL ---\n{sql}\n")
+    for attempt in range(MAX_RETRIES + 1):
+        if verbose:
+            label = f" (リトライ {attempt})" if attempt > 0 else ""
+            print(f"\n--- 生成SQL{label} ---\n{sql}\n")
 
-    rows = execute_sql(sql, project=project)
+        try:
+            rows = execute_sql(sql, project=project)
+            break
+        except Exception as e:
+            if attempt >= MAX_RETRIES:
+                raise
+            error_msg = str(e)
+            if verbose:
+                print(f"--- BQエラー: {error_msg} ---\n--- リトライ中... ---\n")
+
+            # エラーをLLMにフィードバックして再生成
+            messages.append(
+                {
+                    "role": "user",
+                    "content": f"このSQLはBigQueryで以下のエラーになりました。修正してください。\n\nエラー: {error_msg}",
+                }
+            )
+            sql, messages = generate_sql(question, model=model, messages=messages)
 
     if verbose:
         print(f"--- クエリ結果: {len(rows)} 行 ---\n")
