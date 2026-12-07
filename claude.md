@@ -13,12 +13,14 @@
 - **データウェアハウス**: BigQuery
 - **データモデリング**: dbt-core
 - **可視化**: Streamlit
+- **LLM**: Claude API（Anthropic SDK）
 
 ## ディレクトリ構成
 
 ```
 src/tenhou_analytics/parser/   # mjlogパーサー（gzip XML → 構造化データ）
 src/tenhou_analytics/loader/   # BigQueryローダー
+src/tenhou_analytics/assistant/ # 自然言語SQL分析（Claude API）
 dbt/                           # dbtプロジェクト（staging/intermediate/warehouse/marts）
 apps/mahjong-dashboard/        # Streamlitダッシュボード
 data/                          # mjlogファイル（git管理外）
@@ -67,6 +69,9 @@ tests/                         # テスト
 - `tenhou-load --source gcs` — GCSからBigQueryにロード（重複自動スキップ）
 - `tenhou-load data/` — ローカルファイルから直接BigQueryにロード
 - `--dry-run` — パースのみ実行
+- `tenhou-ask "質問"` — 自然言語でBigQueryを分析（Claude API使用）
+- `tenhou-ask --sql-only "質問"` — SQL生成のみ（実行しない）
+- `tenhou-ask -v "質問"` — 生成SQLも表示
 
 ## パーサーの主要データモデル
 
@@ -122,5 +127,7 @@ tests/                         # テスト
 - [x] 相関分析タブ追加（ヒートマップ・散布図・ローリング推移、対局別/日別/月別/年別切替）
 - [x] 効率指標（攻撃効率/守備効率/総合効率）KPI・全タブ表・対局履歴に追加
 - [x] 流局詳細・ロン/ツモ比率の可視化
+- [x] 自然言語SQL分析（Claude API + tenhou-ask CLI）
+- [ ] Slack連携（自然言語分析をSlack経由で実行）
 - [ ] 待ち形判定（面子分解ベースの正確な実装が必要、副露後の短い手牌への対応が課題）
 - [ ] SHUFFLE（牌山生成）の実装

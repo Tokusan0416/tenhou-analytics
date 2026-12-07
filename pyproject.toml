@@ -14,11 +14,14 @@ dependencies = [
     "pyarrow>=14.0",
     "python-dotenv>=1.2.2",
     "streamlit>=1.61.1",
+    "anthropic>=0.40.0",
+    "pyyaml>=6.0",
 ]
 
 [project.scripts]
 tenhou-upload = "tenhou_analytics.cli:main_upload"
 tenhou-load = "tenhou_analytics.cli:main_load"
+tenhou-ask = "tenhou_analytics.cli:main_ask"
 
 [build-system]
 requires = ["hatchling"]

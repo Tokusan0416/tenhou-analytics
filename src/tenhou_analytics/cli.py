@@ -1,6 +1,6 @@
 """CLIエントリポイント。
 
-mjlogファイルのGCSアップロード・BigQueryロードを行う。
+mjlogファイルのGCSアップロード・BigQueryロード・自然言語分析を行う。
 """
 
 from __future__ import annotations
@@ -195,6 +195,67 @@ def _collect_mjlog_files(paths: list[str]) -> list[Path]:
         else:
             print(f"Skipping: {p}", file=sys.stderr)
     return files
+
+
+def main_ask() -> None:
+    """tenhou-ask: 自然言語で麻雀成績を分析。"""
+    parser = argparse.ArgumentParser(
+        description="自然言語で麻雀成績を分析",
+    )
+    parser.add_argument(
+        "question",
+        nargs="?",
+        help="分析したい内容（例: 直近10戦の平均順位は？）",
+    )
+    parser.add_argument(
+        "--project",
+        default=DEFAULT_PROJECT,
+        help="GCPプロジェクトID",
+    )
+    parser.add_argument(
+        "--model",
+        default=None,
+        help="Claude APIのモデル名（default: claude-haiku-4-5-20251001）",
+    )
+    parser.add_argument(
+        "--verbose",
+        "-v",
+        action="store_true",
+        help="生成SQLとクエリ結果行数を表示",
+    )
+    parser.add_argument(
+        "--sql-only",
+        action="store_true",
+        help="SQL生成のみ（実行しない）",
+    )
+
+    args = parser.parse_args()
+
+    if not args.question:
+        args.question = input("質問を入力してください: ")
+        if not args.question.strip():
+            print("質問が入力されていません。", file=sys.stderr)
+            sys.exit(1)
+
+    from tenhou_analytics.assistant.text_to_sql import ask, generate_sql
+
+    if args.sql_only:
+        sql = generate_sql(args.question, model=args.model)
+        print(sql)
+        return
+
+    try:
+        result = ask(
+            args.question,
+            project=args.project,
+            model=args.model,
+            verbose=args.verbose,
+        )
+    except ValueError as e:
+        print(f"エラー: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    print(result["summary"])
 
 
 if __name__ == "__main__":

@@ -11,6 +11,8 @@
 
 ```
 mjlogファイル → [tenhou-upload] → GCS → [tenhou-load] → BigQuery raw tables → [dbt] → 分析用テーブル
+                                                                                          ↓
+                                                                              [tenhou-ask] 自然言語分析（Claude API）
 ```
 
 ### データパイプライン
@@ -46,7 +48,8 @@ tenhou-analytics/
 ├── src/
 │   └── tenhou_analytics/
 │       ├── parser/              # mjlog → 構造化データへのパース
-│       └── loader/              # BigQueryへのロード
+│       ├── loader/              # BigQueryへのロード
+│       └── assistant/           # 自然言語SQL分析（Claude API）
 ├── dbt/                         # dbtプロジェクト
 │   └── models/
 │       ├── staging/             # rawテーブルの型変換・リネーム
@@ -79,7 +82,7 @@ game = parse_mjlog("data/2026080814gm-0089-0000-fee5c4f5&tw=0.mjlog")
 # 対局情報
 print(game.game_id)
 print(game.players[game.my_seat].name)  # 自分のプレイヤー名
-print(game.final_points)                # 最終ポイント
+print(game.final_points)  # 最終ポイント
 
 # 各局の結果
 for r in game.rounds:
@@ -136,6 +139,27 @@ gcloud run deploy mahjong-dashboard --image=$IMAGE --region=asia-northeast1 \
   --service-account=mahjong-dashboard@$GCP_PROJECT_ID.iam.gserviceaccount.com \
   --set-env-vars="GCP_PROJECT_ID=$GCP_PROJECT_ID" \
   --port=8080 --memory=512Mi --allow-unauthenticated
+```
+
+### 自然言語分析（tenhou-ask）
+
+自然言語で質問すると、Claude APIがSQLを生成しBigQueryで実行・結果を要約します。
+
+```bash
+# 環境変数にAnthropicのAPIキーを設定
+export ANTHROPIC_API_KEY=sk-ant-xxx
+
+# 質問を引数で指定
+uv run tenhou-ask "直近10戦の平均順位は？"
+
+# 詳細表示（生成SQLも出力）
+uv run tenhou-ask -v "アガリ率が一番高い役は？"
+
+# SQL生成のみ（実行しない）
+uv run tenhou-ask --sql-only "月別の成績推移"
+
+# 対話モード（引数なしで実行）
+uv run tenhou-ask
 ```
 
 ### テスト
@@ -223,6 +247,7 @@ mainへの直接pushは禁止。`feature/xxx` ブランチでPRを作成し、CI
 - **dbt-core**: OSS版を使用（無料）
 - **GCS**: 必要に応じて利用（無料枠5GB）
 - **GitHub Actions**: パブリックリポジトリは無料
+- **Claude API**: 従量課金（Haiku使用で月$1未満）
 
 ## 開発状況
 
@@ -238,8 +263,10 @@ mainへの直接pushは禁止。`feature/xxx` ブランチでPRを作成し、CI
 - [x] 手牌追跡・シャンテン分析・待ち形分析（mahjongライブラリ）
 - [x] ダブロン対応（2人目の詳細情報を全レイヤーに保持）
 - [x] Streamlitリファクタ（DWH側にビジネスロジック集約、アプリは薄い集計層）
+- [x] 自然言語SQL分析（Claude API + BigQuery、CLIコマンド `tenhou-ask`）
 
 ### 今後のステップ
 
 1. **待ち形判定の精度改善** — HandCalculatorによる面子分解ベースに置き換え
 2. **SHUFFLE（牌山生成）** — 牌山を再現し残り枚数・ツモ期待値を計算
+3. **Slack連携** — Slack経由で自然言語分析を実行
