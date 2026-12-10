@@ -570,12 +570,30 @@ def main():
             "ippatsu_rate": "一発率",
         }
 
+        # フィルタ
+        yaku_filter = st.radio(
+            "アガリ種別",
+            ["ALL", "リーチ", "ダマ", "副露"],
+            horizontal=True,
+            key="yaku_filter",
+        )
+        if yaku_filter == "リーチ":
+            yaku_rounds = rounds[rounds["is_reach"]]
+        elif yaku_filter == "ダマ":
+            yaku_rounds = rounds[~rounds["is_reach"] & ~rounds["is_naki"]]
+        elif yaku_filter == "副露":
+            yaku_rounds = rounds[rounds["is_naki"]]
+        else:
+            yaku_rounds = rounds
+
+        yaku_stats = calc_stats(yaku_rounds) if not yaku_rounds.empty else None
+
         # 全体サマリ
         st.subheader("手役構成比（アガリ中）")
-        if stats:
+        if yaku_stats:
             yaku_cols = st.columns(len(yaku_metrics))
             for col, (key, label) in zip(yaku_cols, yaku_metrics.items()):
-                col.metric(label, f"{stats[key]:.2f}%")
+                col.metric(label, f"{yaku_stats[key]:.2f}%")
 
         st.divider()
 
@@ -587,7 +605,7 @@ def main():
             horizontal=True,
             key="yaku_period",
         )
-        r_yaku = rounds.copy()
+        r_yaku = yaku_rounds.copy()
         r_yaku["_date"] = pd.to_datetime(r_yaku["game_id"].str[:8], format="%Y%m%d")
         fmt = {"日別": "%m/%d", "月別": "%Y-%m", "年別": "%Y"}[yaku_period]
         r_yaku["_period"] = r_yaku["_date"].dt.strftime(fmt)
@@ -645,23 +663,43 @@ def main():
             # テーブル
             st.divider()
             st.subheader(f"手役率一覧（{yaku_period}）")
-            display_df = yaku_df.copy()
-            for label in yaku_metrics.values():
-                if label in display_df.columns:
-                    display_df[label] = display_df[label].apply(lambda v: f"{v:.2f}%")
-            if "アガリ率" in display_df.columns:
-                display_df["アガリ率"] = display_df["アガリ率"].apply(
-                    lambda v: f"{v:.2f}%"
+            yaku_table_filter = st.radio(
+                "アガリ種別",
+                ["ALL", "リーチ", "ダマ", "副露"],
+                horizontal=True,
+                key="yaku_table_filter",
+            )
+            if yaku_table_filter == "ALL":
+                r_yaku_tbl = r_yaku
+            elif yaku_table_filter == "リーチ":
+                r_yaku_tbl = r_yaku[r_yaku["is_reach"]]
+            elif yaku_table_filter == "ダマ":
+                r_yaku_tbl = r_yaku[~r_yaku["is_reach"] & ~r_yaku["is_naki"]]
+            else:
+                r_yaku_tbl = r_yaku[r_yaku["is_naki"]]
+
+            tbl_rows = []
+            for p in sorted(r_yaku_tbl["_period"].unique()):
+                subset = r_yaku_tbl[r_yaku_tbl["_period"] == p]
+                s = calc_stats(subset)
+                if s:
+                    row = {"期間": p}
+                    for key, label in yaku_metrics.items():
+                        row[label] = f"{s[key]:.2f}%"
+                    row["アガリ率"] = f"{s['agari_rate']:.2f}%"
+                    row["平均打点"] = (
+                        f"{int(s['avg_agari_ten']):,}"
+                        if s["avg_agari_ten"] > 0
+                        else "-"
+                    )
+                    row["攻撃効率"] = f"{s['attack_efficiency']:.2f}"
+                    tbl_rows.append(row)
+            if tbl_rows:
+                st.dataframe(
+                    pd.DataFrame(tbl_rows),
+                    use_container_width=True,
+                    hide_index=True,
                 )
-            if "平均打点" in display_df.columns:
-                display_df["平均打点"] = display_df["平均打点"].apply(
-                    lambda v: f"{int(v):,}" if pd.notna(v) and v > 0 else "-"
-                )
-            if "攻撃効率" in display_df.columns:
-                display_df["攻撃効率"] = display_df["攻撃効率"].apply(
-                    lambda v: f"{v:.2f}"
-                )
-            st.dataframe(display_df, use_container_width=True, hide_index=True)
 
         st.divider()
 
