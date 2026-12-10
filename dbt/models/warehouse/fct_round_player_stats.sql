@@ -283,6 +283,22 @@ SELECT
         WHEN b.is_houjuu THEN 'ダマ'
     END AS houjuu_to_type
 
+    -- 手役フラグ（アガリ時のみ、agari_yakuの文字列判定）
+    ,b.agari_yaku IS NOT NULL AND STRPOS(b.agari_yaku, '平和') > 0 AS has_pinfu
+    ,b.agari_yaku IS NOT NULL AND STRPOS(b.agari_yaku, '断么九') > 0 AS has_tanyao
+    ,b.agari_yaku IS NOT NULL AND STRPOS(b.agari_yaku, '七対子') > 0 AS has_chiitoi
+    ,b.agari_yaku IS NOT NULL
+        AND (STRPOS(b.agari_yaku, '混一色') > 0 OR STRPOS(b.agari_yaku, '清一色') > 0) AS has_some
+    ,b.agari_yaku IS NOT NULL AND STRPOS(b.agari_yaku, '対々和') > 0 AS has_toitoi
+    ,b.agari_yaku IS NOT NULL AND STRPOS(b.agari_yaku, '立直') > 0 AS has_reach_yaku
+    ,b.agari_yaku IS NOT NULL
+        AND (STRPOS(b.agari_yaku, '役牌 白') > 0
+            OR STRPOS(b.agari_yaku, '役牌 發') > 0
+            OR STRPOS(b.agari_yaku, '役牌 中') > 0
+            OR STRPOS(b.agari_yaku, '自風 ') > 0
+            OR STRPOS(b.agari_yaku, '場風 ') > 0) AS has_yakuhai
+    ,b.agari_yaku IS NOT NULL AND STRPOS(b.agari_yaku, '一発') > 0 AS has_ippatsu
+
     -- 他家状況
     ,COALESCE(opr.opponents_reach_count, 0) AS opponents_reach_count
     ,COALESCE(opn.opponents_naki_count, 0) AS opponents_naki_count

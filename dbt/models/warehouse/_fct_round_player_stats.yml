@@ -121,3 +121,19 @@ models:
     description: 遠鳴き判定対象の副露数
   - name: toonaki_count
     description: 遠鳴き（鳴き直後shanten≥3）の副露数
+  - name: has_pinfu
+    description: アガリに平和を含むか
+  - name: has_tanyao
+    description: アガリに断么九を含むか
+  - name: has_chiitoi
+    description: アガリに七対子を含むか
+  - name: has_some
+    description: アガリに染め手（混一色or清一色）を含むか
+  - name: has_toitoi
+    description: アガリに対々和を含むか
+  - name: has_reach_yaku
+    description: アガリに立直を含むか
+  - name: has_yakuhai
+    description: アガリに役牌（白/發/中/自風/場風）を含むか
+  - name: has_ippatsu
+    description: アガリに一発を含むか
