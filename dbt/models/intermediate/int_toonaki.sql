@@ -7,19 +7,25 @@ WITH
             a.game_id
             ,a.round_index
             ,a.player
-            ,a.action_index
+            ,a.action_index AS naki_index
         FROM
             {{ ref('stg_actions') }} AS a
         WHERE
             a.action_type IN ('chi', 'pon', 'daiminkan')
     )
 
-    ,naki_with_shanten AS (
+    -- 各鳴きアクションに対して、直後のdiscardのshantenを紐付け
+    ,naki_next_discard AS (
         SELECT
             na.game_id
             ,na.round_index
             ,na.player
+            ,na.naki_index
             ,hs.shanten AS shanten_after
+            ,ROW_NUMBER() OVER (
+                PARTITION BY na.game_id, na.round_index, na.player, na.naki_index
+                ORDER BY hs.action_index
+            ) AS rn
         FROM
             naki_actions AS na
             INNER JOIN {{ ref('stg_hand_states') }} AS hs
@@ -27,15 +33,7 @@ WITH
                 AND na.round_index = hs.round_index
                 AND na.player = hs.player
                 AND hs.action_type = 'discard'
-                AND hs.action_index = (
-                    SELECT MIN(h2.action_index)
-                    FROM {{ ref('stg_hand_states') }} AS h2
-                    WHERE h2.game_id = na.game_id
-                        AND h2.round_index = na.round_index
-                        AND h2.player = na.player
-                        AND h2.action_type = 'discard'
-                        AND h2.action_index > na.action_index
-                )
+                AND hs.action_index > na.naki_index
     )
 
 SELECT
@@ -45,7 +43,9 @@ SELECT
     ,COUNT(*) AS total_naki
     ,COUNTIF(shanten_after >= 3) AS toonaki_count
 FROM
-    naki_with_shanten
+    naki_next_discard
+WHERE
+    rn = 1
 GROUP BY
     game_id
     ,round_index
