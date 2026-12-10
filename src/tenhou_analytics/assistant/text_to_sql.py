@@ -12,6 +12,7 @@ from tenhou_analytics.assistant.schema_context import build_schema_context
 
 DEFAULT_PROJECT = os.environ.get("GCP_PROJECT_ID", "invertible-vine-477701-j8")
 DEFAULT_MODEL = "claude-haiku-4-5-20251001"
+MAX_TOKENS_SQL = 4096
 MAX_BYTES_BILLED = 1_000_000_000  # 1GB
 MAX_RETRIES = 2
 
@@ -141,12 +142,16 @@ def generate_sql(
 
     response = client.messages.create(
         model=model or DEFAULT_MODEL,
-        max_tokens=1024,
+        max_tokens=MAX_TOKENS_SQL,
         system=_SYSTEM_PROMPT.format(schema_context=schema_context),
         messages=messages,
     )
 
+    # レスポンスが途切れていないかチェック
     raw_text = response.content[0].text
+    if response.stop_reason == "max_tokens":
+        raise ValueError("SQL生成が途中で切れました。質問をより具体的にしてください。")
+
     sql = _extract_sql(raw_text)
     _validate_sql(sql)
 

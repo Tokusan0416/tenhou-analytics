@@ -215,7 +215,7 @@ def main_ask() -> None:
     parser.add_argument(
         "--model",
         default=None,
-        help="Claude APIのモデル名（default: claude-haiku-4-5-20251001）",
+        help="Claude APIのモデル名（default: claude-haiku-4-5-20251001, 高精度: claude-sonnet-4-6）",
     )
     parser.add_argument(
         "--verbose",
