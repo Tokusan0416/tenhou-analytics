@@ -1,0 +1,19 @@
+version: 2
+models:
+- name: int_round_agari_turn
+  description: 和了局において和了プレイヤーのアガリ巡目（ツモ回数）を算出するビュー
+  columns:
+  - name: game_id
+    description: 対局ID
+    tests:
+    - not_null
+  - name: round_index
+    description: 局インデックス
+    tests:
+    - not_null
+  - name: player
+    description: 和了プレイヤーの席番号（0-3）
+    tests:
+    - not_null
+  - name: agari_turn
+    description: アガリ巡目（和了までのプレイヤーのツモ回数）

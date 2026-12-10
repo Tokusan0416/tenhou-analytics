@@ -1,0 +1,21 @@
+version: 2
+models:
+- name: int_round_naki_flags
+  description: 各局でプレイヤーが副露したかどうかのフラグと副露回数を集約するビュー（暗槓は門前扱いのため除外）
+  columns:
+  - name: game_id
+    description: 対局ID
+    tests:
+    - not_null
+  - name: round_index
+    description: 局インデックス
+    tests:
+    - not_null
+  - name: player
+    description: プレイヤーの席番号（0-3）
+    tests:
+    - not_null
+  - name: is_naki
+    description: 副露フラグ（副露した場合 TRUE。チー/ポン/大明槓/加槓が対象）
+  - name: naki_count
+    description: 副露回数（チー/ポン/大明槓/加槓の合計）

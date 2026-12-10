@@ -1,0 +1,21 @@
+version: 2
+models:
+- name: int_toonaki
+  description: 遠鳴き率算出のための局×プレイヤー単位の集計ビュー。鳴き直後のシャンテン数が3以上の副露を遠鳴きとして集計する（暗槓除外）
+  columns:
+  - name: game_id
+    description: 対局ID
+    tests:
+    - not_null
+  - name: round_index
+    description: 局インデックス
+    tests:
+    - not_null
+  - name: player
+    description: プレイヤーの席番号（0-3）
+    tests:
+    - not_null
+  - name: total_naki
+    description: 副露総数（チー/ポン/大明槓の合計、遠鳴き率の分母）
+  - name: toonaki_count
+    description: 遠鳴き回数（鳴き直後のシャンテン数が3以上の副露数）
