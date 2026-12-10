@@ -225,14 +225,28 @@ def _yaku_rate(df: pd.DataFrame, yaku_name: str, agari_n: int) -> float:
     return has_yaku / agari_n * 100
 
 
-def _tanpin_rate(df: pd.DataFrame, agari_n: int) -> float:
-    """アガリ中のタンピン（断幺+平和）率（%）。"""
+def _multi_yaku_rate(df: pd.DataFrame, yaku_names: list[str], agari_n: int) -> float:
+    """アガリ中の複数役同時出現率（%）。"""
     if agari_n == 0:
         return 0.0
     agari = df[df["is_agari"]]
     yaku = agari["agari_yaku"].fillna("")
-    has_both = (yaku.str.contains("断幺") & yaku.str.contains("平和")).sum()
-    return has_both / agari_n * 100
+    mask = yaku.str.contains(yaku_names[0])
+    for name in yaku_names[1:]:
+        mask = mask & yaku.str.contains(name)
+    return mask.sum() / agari_n * 100
+
+
+def _some_yaku_rate(df: pd.DataFrame, yaku_names: list[str], agari_n: int) -> float:
+    """アガリ中のいずれかの役の出現率（%）。"""
+    if agari_n == 0:
+        return 0.0
+    agari = df[df["is_agari"]]
+    yaku = agari["agari_yaku"].fillna("")
+    mask = yaku.str.contains(yaku_names[0])
+    for name in yaku_names[1:]:
+        mask = mask | yaku.str.contains(name)
+    return mask.sum() / agari_n * 100
 
 
 def calc_stats(df: pd.DataFrame) -> dict | None:
@@ -289,9 +303,13 @@ def calc_stats(df: pd.DataFrame) -> dict | None:
         * (df.loc[df["is_agari"], "agari_ten"].mean() if agari_n else 0),
         "defense_efficiency": (houjuu_n / n)
         * (df.loc[df["is_houjuu"], "houjuu_ten"].mean() if houjuu_n else 0),
-        # ピンフ率・タンピン率（アガリ中の割合）
+        # 手役率（アガリ中の割合）
         "pinfu_rate": _yaku_rate(df, "平和", agari_n),
-        "tanpin_rate": _tanpin_rate(df, agari_n),
+        "tanyao_rate": _yaku_rate(df, "断么九", agari_n),
+        "tanpin_rate": _multi_yaku_rate(df, ["断么九", "平和"], agari_n),
+        "chiitoi_rate": _yaku_rate(df, "七対子", agari_n),
+        "some_rate": _some_yaku_rate(df, ["混一色", "清一色"], agari_n),
+        "toitoi_rate": _yaku_rate(df, "対々和", agari_n),
         # 副露和了率（副露した局でアガった割合）
         "naki_agari_rate": (df["is_naki"] & df["is_agari"]).sum() / naki_n * 100
         if naki_n
@@ -367,7 +385,11 @@ def stats_to_row(label: str, s: dict, gs: dict | None = None) -> dict:
     row["守備効率"] = f"{s['defense_efficiency']:.2f}"
     row["総合効率"] = f"{s['attack_efficiency'] - s['defense_efficiency']:+.2f}"
     row["ピンフ率"] = f"{s['pinfu_rate']:.2f}%"
+    row["タンヤオ率"] = f"{s['tanyao_rate']:.2f}%"
     row["タンピン率"] = f"{s['tanpin_rate']:.2f}%"
+    row["チートイ率"] = f"{s['chiitoi_rate']:.2f}%"
+    row["染め率"] = f"{s['some_rate']:.2f}%"
+    row["トイトイ率"] = f"{s['toitoi_rate']:.2f}%"
     row["副露和了率"] = f"{s['naki_agari_rate']:.2f}%"
     row["リーチ後放銃率"] = f"{s['reach_houjuu_rate']:.2f}%"
     row["親連チャン率"] = f"{s['dealer_renchan_rate']:.2f}%"

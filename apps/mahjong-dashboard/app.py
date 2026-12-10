@@ -185,6 +185,7 @@ def main():
     (
         tab_overview,
         tab_context,
+        tab_yaku,
         tab_shanten,
         tab_correlation,
         tab_trend,
@@ -199,6 +200,7 @@ def main():
         [
             "総合",
             "状況別分析",
+            "手役分析",
             "シャンテン分析",
             "相関分析",
             "推移",
@@ -259,14 +261,12 @@ def main():
 
         # 詳細指標
         st.subheader("詳細指標")
-        d1, d2, d3, d4 = st.columns(4)
-        d1.metric("ピンフ率", f"{stats['pinfu_rate']:.2f}%")
-        d1.metric("タンピン率", f"{stats['tanpin_rate']:.2f}%")
-        d2.metric("副露和了率", f"{stats['naki_agari_rate']:.2f}%")
-        d2.metric("リーチ後放銃率", f"{stats['reach_houjuu_rate']:.2f}%")
-        d3.metric("親連チャン率", f"{stats['dealer_renchan_rate']:.2f}%")
-        d3.metric("シャンテン戻し率", f"{stats['shanten_modori_rate']:.2f}%")
-        d4.metric("遠鳴き率", f"{stats['toonaki_rate']:.2f}%")
+        d1, d2, d3 = st.columns(3)
+        d1.metric("副露和了率", f"{stats['naki_agari_rate']:.2f}%")
+        d1.metric("リーチ後放銃率", f"{stats['reach_houjuu_rate']:.2f}%")
+        d2.metric("親連チャン率", f"{stats['dealer_renchan_rate']:.2f}%")
+        d2.metric("シャンテン戻し率", f"{stats['shanten_modori_rate']:.2f}%")
+        d3.metric("遠鳴き率", f"{stats['toonaki_rate']:.2f}%")
 
         st.divider()
 
@@ -596,6 +596,129 @@ def main():
                 st.dataframe(
                     pd.DataFrame(ryuu_rows), use_container_width=True, hide_index=True
                 )
+
+    # --- 手役分析タブ ---
+    with tab_yaku:
+        yaku_metrics = {
+            "pinfu_rate": "ピンフ率",
+            "tanyao_rate": "タンヤオ率",
+            "tanpin_rate": "タンピン率",
+            "chiitoi_rate": "チートイ率",
+            "some_rate": "染め率",
+            "toitoi_rate": "トイトイ率",
+        }
+
+        # 全体サマリ
+        st.subheader("手役構成比（アガリ中）")
+        if stats:
+            yaku_cols = st.columns(len(yaku_metrics))
+            for col, (key, label) in zip(yaku_cols, yaku_metrics.items()):
+                col.metric(label, f"{stats[key]:.2f}%")
+
+        st.divider()
+
+        # 日別/月別/年別の推移
+        st.subheader("手役率の推移")
+        yaku_period = st.radio(
+            "集計単位",
+            ["日別", "月別", "年別"],
+            horizontal=True,
+            key="yaku_period",
+        )
+        r_yaku = rounds.copy()
+        r_yaku["_date"] = pd.to_datetime(r_yaku["game_id"].str[:8], format="%Y%m%d")
+        fmt = {"日別": "%m/%d", "月別": "%Y-%m", "年別": "%Y"}[yaku_period]
+        r_yaku["_period"] = r_yaku["_date"].dt.strftime(fmt)
+
+        yaku_trend = []
+        for p in sorted(r_yaku["_period"].unique()):
+            subset = r_yaku[r_yaku["_period"] == p]
+            s = calc_stats(subset)
+            if s:
+                row = {"期間": p}
+                for key, label in yaku_metrics.items():
+                    row[label] = s[key]
+                yaku_trend.append(row)
+
+        if yaku_trend:
+            yaku_df = pd.DataFrame(yaku_trend)
+            fig = go.Figure()
+            yaku_colors = [
+                COLORS["primary"],
+                COLORS["secondary"],
+                COLORS["positive"],
+                COLORS["purple"],
+                COLORS["negative"],
+                COLORS["brown"],
+            ]
+            for i, (key, label) in enumerate(yaku_metrics.items()):
+                if label in yaku_df.columns:
+                    fig.add_trace(
+                        go.Scatter(
+                            x=yaku_df["期間"],
+                            y=yaku_df[label],
+                            mode="lines+markers",
+                            name=label,
+                            line={"color": yaku_colors[i % len(yaku_colors)]},
+                            marker={"size": 5},
+                        )
+                    )
+            fig.update_layout(
+                yaxis_title="%",
+                height=400,
+                margin={"t": 30, "b": 50},
+                legend={
+                    "orientation": "h",
+                    "yanchor": "bottom",
+                    "y": 1.02,
+                    "xanchor": "right",
+                    "x": 1,
+                },
+            )
+            st.plotly_chart(fig, use_container_width=True)
+
+            # テーブル
+            st.divider()
+            st.subheader(f"手役率一覧（{yaku_period}）")
+            display_df = yaku_df.copy()
+            for label in yaku_metrics.values():
+                if label in display_df.columns:
+                    display_df[label] = display_df[label].apply(lambda v: f"{v:.2f}%")
+            st.dataframe(display_df, use_container_width=True, hide_index=True)
+
+        st.divider()
+
+        # 既存の役別アガリ（総合タブから移動検討だが、まずは両方に置く）
+        st.subheader("役別アガリ詳細")
+        yaku_dealer = st.radio(
+            "親/子", ["全体", "親", "子"], horizontal=True, key="yaku_tab_dealer"
+        )
+        r_yd = (
+            rounds
+            if yaku_dealer == "全体"
+            else rounds[rounds["is_dealer"]]
+            if yaku_dealer == "親"
+            else rounds[~rounds["is_dealer"]]
+        )
+        yaku_processed = process_yaku_data(yaku_detail, r_yd)
+        total_agari = int(r_yd["is_agari"].sum())
+        if not yaku_processed.empty:
+            yd = yaku_processed.copy()
+            yd["役名"] = yd.apply(
+                lambda r: f"{r['yaku_name']}({int(r['han'])}翻)", axis=1
+            )
+            yd["％"] = (
+                (yd["count"] / total_agari * 100).round(2) if total_agari > 0 else 0
+            )
+            yd["平均打点"] = yd["avg_ten"].apply(
+                lambda x: f"{int(x):,}" if pd.notna(x) else "-"
+            )
+            yd = yd.rename(columns={"count": "回数"})
+            st.dataframe(
+                yd[["役名", "回数", "％", "平均打点"]],
+                use_container_width=True,
+                hide_index=True,
+            )
 
     # --- シャンテン分析タブ ---
     with tab_shanten:
