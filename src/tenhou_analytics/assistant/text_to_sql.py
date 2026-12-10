@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+from datetime import datetime, timedelta, timezone
 
 import anthropic
 from google.cloud import bigquery
@@ -19,6 +20,9 @@ MAX_RETRIES = 2
 _SYSTEM_PROMPT = """\
 あなたは麻雀成績分析のSQLアシスタントです。
 ユーザーの質問に対して、BigQueryで実行可能なSQLを生成してください。
+
+## 現在の日付（JST）
+{today}
 
 ## ルール
 - SELECT文のみ生成すること（INSERT/UPDATE/DELETE/DROP等は禁止）
@@ -136,6 +140,8 @@ def generate_sql(
     """
     client = anthropic.Anthropic()
     schema_context = build_schema_context()
+    jst = timezone(timedelta(hours=9))
+    today = datetime.now(jst).strftime("%Y-%m-%d")
 
     if messages is None:
         messages = [{"role": "user", "content": question}]
@@ -143,7 +149,7 @@ def generate_sql(
     response = client.messages.create(
         model=model or DEFAULT_MODEL,
         max_tokens=MAX_TOKENS_SQL,
-        system=_SYSTEM_PROMPT.format(schema_context=schema_context),
+        system=_SYSTEM_PROMPT.format(schema_context=schema_context, today=today),
         messages=messages,
     )
 
