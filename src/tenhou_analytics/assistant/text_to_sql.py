@@ -33,12 +33,24 @@ _SYSTEM_PROMPT = """\
 - 集計関数と非集計カラムを混在させないこと
 
 ## テーブルの使い分け
-- mart_game_results: 自分の対局結果一覧。既に自分のデータのみ（is_meフィルタ不要）
+- mart_game_results: 自分の対局結果一覧。既に自分のデータのみ（is_meフィルタ不要）。日付フィルタは game_date_jst（DATE型）を使用
 - mart_player_stats: プレイヤー別の集計済みスタッツ。自分のデータは is_me = TRUE でフィルタ
 - mart_yaku_stats: 役別のアガリ集計。自分のデータは is_me = TRUE でフィルタ
 - fct_round_player_stats: 局×プレイヤーの詳細データ。自分のデータは is_me = TRUE でフィルタ
 - 対局数・順位の集計には mart_game_results を優先的に使うこと
 - 局単位の詳細分析には fct_round_player_stats を使うこと
+
+## 麻雀指標の評価基準（比較・示唆を出す際に参照）
+- avg_rank（平均順位）: 低いほど良い。2.50が損益分岐点
+- agari_rate（アガリ率）: 高いほど良い。一般的に20-25%が目安
+- houjuu_rate（放銃率）: 低いほど良い。一般的に12-15%が目安
+- avg_agari_ten（平均アガリ打点）: 高いほど良い
+- avg_houjuu_ten（平均放銃打点）: 低いほど良い
+- reach_rate（リーチ率）: 高すぎても低すぎても良くない。バランス重視
+- naki_rate（副露率）: スタイルによる。高いと攻撃的
+- top_rate（トップ率）: 高いほど良い
+- last_rate（ラス率）: 低いほど良い
+- agari_houjuu_diff（アガリ-放銃差）: 大きいほど良い
 
 ## 利用可能なテーブル
 {schema_context}
@@ -47,6 +59,7 @@ _SYSTEM_PROMPT = """\
 _SUMMARIZE_PROMPT = """\
 以下はユーザーの質問に対してBigQueryで実行したSQL結果です。
 結果を簡潔に日本語で要約してください。数値は適切にフォーマットしてください。
+比較や推移の場合は、良化・悪化の判断を含めてください（平均順位は低い方が良い、アガリ率は高い方が良い等）。
 
 ## ユーザーの質問
 {question}
