@@ -641,6 +641,9 @@ def main():
                 row = {"期間": p}
                 for key, label in yaku_metrics.items():
                     row[label] = s[key]
+                row["アガリ率"] = s["agari_rate"]
+                row["平均打点"] = s["avg_agari_ten"]
+                row["攻撃効率"] = s["attack_efficiency"]
                 yaku_trend.append(row)
 
         if yaku_trend:
@@ -687,6 +690,18 @@ def main():
             for label in yaku_metrics.values():
                 if label in display_df.columns:
                     display_df[label] = display_df[label].apply(lambda v: f"{v:.2f}%")
+            if "アガリ率" in display_df.columns:
+                display_df["アガリ率"] = display_df["アガリ率"].apply(
+                    lambda v: f"{v:.2f}%"
+                )
+            if "平均打点" in display_df.columns:
+                display_df["平均打点"] = display_df["平均打点"].apply(
+                    lambda v: f"{int(v):,}" if pd.notna(v) and v > 0 else "-"
+                )
+            if "攻撃効率" in display_df.columns:
+                display_df["攻撃効率"] = display_df["攻撃効率"].apply(
+                    lambda v: f"{v:.2f}"
+                )
             st.dataframe(display_df, use_container_width=True, hide_index=True)
 
         st.divider()
