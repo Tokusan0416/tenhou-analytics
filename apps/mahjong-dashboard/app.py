@@ -26,7 +26,6 @@ from charts import (
     render_scatter_with_trend,
     render_score_donut,
     render_trend_chart,
-    render_yaku_bar,
 )
 from config import (
     AGARI_DONUT_COLORS,
@@ -342,44 +341,6 @@ def main():
 
         st.divider()
 
-        # 役別アガリ（独立した1行）
-        st.subheader("役別アガリ")
-        yaku_dealer = st.radio(
-            "親/子", ["全体", "親", "子"], horizontal=True, key="yaku_dealer"
-        )
-        r_yaku = (
-            rounds
-            if yaku_dealer == "全体"
-            else rounds[rounds["is_dealer"]]
-            if yaku_dealer == "親"
-            else rounds[~rounds["is_dealer"]]
-        )
-        yaku_processed = process_yaku_data(yaku_detail, r_yaku)
-        total_agari = int(r_yaku["is_agari"].sum())
-        col_yaku_chart, col_yaku_table = st.columns([1, 1])
-        with col_yaku_chart:
-            fig = render_yaku_bar(yaku_processed, total_agari)
-            if fig:
-                st.plotly_chart(fig, use_container_width=True)
-        with col_yaku_table:
-            if not yaku_processed.empty:
-                yd = yaku_processed.copy()
-                yd["役名"] = yd.apply(
-                    lambda r: f"{r['yaku_name']}({int(r['han'])}翻)", axis=1
-                )
-                yd["％"] = (
-                    (yd["count"] / total_agari * 100).round(2) if total_agari > 0 else 0
-                )
-                yd["平均打点"] = yd["avg_ten"].apply(
-                    lambda x: f"{int(x):,}" if pd.notna(x) else "-"
-                )
-                yd = yd.rename(columns={"count": "回数"})
-                st.dataframe(
-                    yd[["役名", "回数", "％", "平均打点"]],
-                    use_container_width=True,
-                    hide_index=True,
-                )
-
     # --- 状況別分析タブ ---
     with tab_context:
         # ウォーターフォール
@@ -641,6 +602,9 @@ def main():
                 row = {"期間": p}
                 for key, label in yaku_metrics.items():
                     row[label] = s[key]
+                row["アガリ率"] = s["agari_rate"]
+                row["平均打点"] = s["avg_agari_ten"]
+                row["攻撃効率"] = s["attack_efficiency"]
                 yaku_trend.append(row)
 
         if yaku_trend:
@@ -687,6 +651,18 @@ def main():
             for label in yaku_metrics.values():
                 if label in display_df.columns:
                     display_df[label] = display_df[label].apply(lambda v: f"{v:.2f}%")
+            if "アガリ率" in display_df.columns:
+                display_df["アガリ率"] = display_df["アガリ率"].apply(
+                    lambda v: f"{v:.2f}%"
+                )
+            if "平均打点" in display_df.columns:
+                display_df["平均打点"] = display_df["平均打点"].apply(
+                    lambda v: f"{int(v):,}" if pd.notna(v) and v > 0 else "-"
+                )
+            if "攻撃効率" in display_df.columns:
+                display_df["攻撃効率"] = display_df["攻撃効率"].apply(
+                    lambda v: f"{v:.2f}"
+                )
             st.dataframe(display_df, use_container_width=True, hide_index=True)
 
         st.divider()
