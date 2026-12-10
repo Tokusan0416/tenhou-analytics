@@ -158,6 +158,9 @@ uv run tenhou-ask -v "アガリ率が一番高い役は？"
 # SQL生成のみ（実行しない）
 uv run tenhou-ask --sql-only "月別の成績推移"
 
+# Sonnetで高精度な分析（比較・示唆出しに有効）
+uv run tenhou-ask --model claude-sonnet-4-6 "先月と比べて今月改善された指標は？"
+
 # 対話モード（引数なしで実行）
 uv run tenhou-ask
 ```

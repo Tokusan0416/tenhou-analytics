@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+from datetime import datetime, timedelta, timezone
 
 import anthropic
 from google.cloud import bigquery
@@ -12,12 +13,16 @@ from tenhou_analytics.assistant.schema_context import build_schema_context
 
 DEFAULT_PROJECT = os.environ.get("GCP_PROJECT_ID", "invertible-vine-477701-j8")
 DEFAULT_MODEL = "claude-haiku-4-5-20251001"
+MAX_TOKENS_SQL = 4096
 MAX_BYTES_BILLED = 1_000_000_000  # 1GB
 MAX_RETRIES = 2
 
 _SYSTEM_PROMPT = """\
 あなたは麻雀成績分析のSQLアシスタントです。
 ユーザーの質問に対して、BigQueryで実行可能なSQLを生成してください。
+
+## 現在の日付（JST）
+{today}
 
 ## ルール
 - SELECT文のみ生成すること（INSERT/UPDATE/DELETE/DROP等は禁止）
@@ -33,12 +38,24 @@ _SYSTEM_PROMPT = """\
 - 集計関数と非集計カラムを混在させないこと
 
 ## テーブルの使い分け
-- mart_game_results: 自分の対局結果一覧。既に自分のデータのみ（is_meフィルタ不要）
+- mart_game_results: 自分の対局結果一覧。既に自分のデータのみ（is_meフィルタ不要）。日付フィルタは game_date_jst（DATE型）を使用
 - mart_player_stats: プレイヤー別の集計済みスタッツ。自分のデータは is_me = TRUE でフィルタ
 - mart_yaku_stats: 役別のアガリ集計。自分のデータは is_me = TRUE でフィルタ
 - fct_round_player_stats: 局×プレイヤーの詳細データ。自分のデータは is_me = TRUE でフィルタ
 - 対局数・順位の集計には mart_game_results を優先的に使うこと
 - 局単位の詳細分析には fct_round_player_stats を使うこと
+
+## 麻雀指標の評価基準（比較・示唆を出す際に参照）
+- avg_rank（平均順位）: 低いほど良い。2.50が損益分岐点
+- agari_rate（アガリ率）: 高いほど良い。一般的に20-25%が目安
+- houjuu_rate（放銃率）: 低いほど良い。一般的に12-15%が目安
+- avg_agari_ten（平均アガリ打点）: 高いほど良い
+- avg_houjuu_ten（平均放銃打点）: 低いほど良い
+- reach_rate（リーチ率）: 高すぎても低すぎても良くない。バランス重視
+- naki_rate（副露率）: スタイルによる。高いと攻撃的
+- top_rate（トップ率）: 高いほど良い
+- last_rate（ラス率）: 低いほど良い
+- agari_houjuu_diff（アガリ-放銃差）: 大きいほど良い
 
 ## 利用可能なテーブル
 {schema_context}
@@ -47,6 +64,7 @@ _SYSTEM_PROMPT = """\
 _SUMMARIZE_PROMPT = """\
 以下はユーザーの質問に対してBigQueryで実行したSQL結果です。
 結果を簡潔に日本語で要約してください。数値は適切にフォーマットしてください。
+比較や推移の場合は、良化・悪化の判断を含めてください（平均順位は低い方が良い、アガリ率は高い方が良い等）。
 
 ## ユーザーの質問
 {question}
@@ -122,18 +140,24 @@ def generate_sql(
     """
     client = anthropic.Anthropic()
     schema_context = build_schema_context()
+    jst = timezone(timedelta(hours=9))
+    today = datetime.now(jst).strftime("%Y-%m-%d")
 
     if messages is None:
         messages = [{"role": "user", "content": question}]
 
     response = client.messages.create(
         model=model or DEFAULT_MODEL,
-        max_tokens=1024,
-        system=_SYSTEM_PROMPT.format(schema_context=schema_context),
+        max_tokens=MAX_TOKENS_SQL,
+        system=_SYSTEM_PROMPT.format(schema_context=schema_context, today=today),
         messages=messages,
     )
 
+    # レスポンスが途切れていないかチェック
     raw_text = response.content[0].text
+    if response.stop_reason == "max_tokens":
+        raise ValueError("SQL生成が途中で切れました。質問をより具体的にしてください。")
+
     sql = _extract_sql(raw_text)
     _validate_sql(sql)
 

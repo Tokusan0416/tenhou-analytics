@@ -69,7 +69,8 @@ tests/                         # テスト
 - `tenhou-load --source gcs` — GCSからBigQueryにロード（重複自動スキップ）
 - `tenhou-load data/` — ローカルファイルから直接BigQueryにロード
 - `--dry-run` — パースのみ実行
-- `tenhou-ask "質問"` — 自然言語でBigQueryを分析（Claude API使用）
+- `tenhou-ask "質問"` — 自然言語でBigQueryを分析（Claude API使用、デフォルト: Haiku）
+- `tenhou-ask --model claude-sonnet-4-6 "質問"` — Sonnetで高精度分析（比較・示唆出し向け）
 - `tenhou-ask --sql-only "質問"` — SQL生成のみ（実行しない）
 - `tenhou-ask -v "質問"` — 生成SQLも表示
 
