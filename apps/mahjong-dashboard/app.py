@@ -606,6 +606,9 @@ def main():
             "chiitoi_rate": "チートイ率",
             "some_rate": "染め率",
             "toitoi_rate": "トイトイ率",
+            "reach_yaku_rate": "リーチ率",
+            "yakuhai_rate": "役牌率",
+            "ippatsu_rate": "一発率",
         }
 
         # 全体サマリ
