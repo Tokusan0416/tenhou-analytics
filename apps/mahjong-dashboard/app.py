@@ -257,6 +257,19 @@ def main():
 
         st.divider()
 
+        # 詳細指標
+        st.subheader("詳細指標")
+        d1, d2, d3, d4 = st.columns(4)
+        d1.metric("ピンフ率", f"{stats['pinfu_rate']:.2f}%")
+        d1.metric("タンピン率", f"{stats['tanpin_rate']:.2f}%")
+        d2.metric("副露和了率", f"{stats['naki_agari_rate']:.2f}%")
+        d2.metric("リーチ後放銃率", f"{stats['reach_houjuu_rate']:.2f}%")
+        d3.metric("親連チャン率", f"{stats['dealer_renchan_rate']:.2f}%")
+        d3.metric("シャンテン戻し率", f"{stats['shanten_modori_rate']:.2f}%")
+        d4.metric("遠鳴き率", f"{stats['toonaki_rate']:.2f}%")
+
+        st.divider()
+
         # 打点分布セクション（独立した1行）
         st.subheader("打点分布")
         dist_col1, _dist_col2, _dist_col3 = st.columns([1, 1, 1])

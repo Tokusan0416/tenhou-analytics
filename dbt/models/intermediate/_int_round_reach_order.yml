@@ -1,0 +1,21 @@
+version: 2
+models:
+- name: int_round_reach_order
+  description: 各局のリーチアクションに順序番号を付与し、先制リーチかどうかを判定するビュー
+  columns:
+  - name: game_id
+    description: 対局ID
+    tests:
+    - not_null
+  - name: round_index
+    description: 局インデックス
+    tests:
+    - not_null
+  - name: player
+    description: プレイヤーの席番号（0-3）
+    tests:
+    - not_null
+  - name: reach_order
+    description: 局内でのリーチ順序（1が最初のリーチ）
+  - name: is_first_reach
+    description: 先制リーチフラグ（reach_order = 1 の場合 TRUE）

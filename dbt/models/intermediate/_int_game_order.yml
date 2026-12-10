@@ -1,0 +1,17 @@
+version: 2
+models:
+- name: int_game_order
+  description: 対局の時系列順序を判定するビュー。同一時間帯（同じgame_date）の複数試合をレートの変動方向で正確に順序付けする
+  columns:
+  - name: game_id
+    description: 対局ID
+    tests:
+    - not_null
+  - name: game_date
+    description: 対局日時（時間帯単位、DATETIME型）
+    tests:
+    - not_null
+  - name: order_in_hour
+    description: 同一時間帯内での試合順序（1試合のみの場合は0）
+  - name: game_order
+    description: 全対局を通じた通し順序番号（昇順が古い試合）

@@ -209,6 +209,17 @@ WITH
             -- 点数変動
             ,sc.score_change
 
+            -- 親連チャン
+            ,COALESCE(renchan.is_renchan, FALSE) AS is_renchan
+
+            -- シャンテン戻し
+            ,COALESCE(sm.total_discards, 0) AS shanten_modori_total
+            ,COALESCE(sm.modori_count, 0) AS shanten_modori_count
+
+            -- 遠鳴き
+            ,COALESCE(tn.total_naki, 0) AS toonaki_total
+            ,COALESCE(tn.toonaki_count, 0) AS toonaki_count
+
         FROM
             round_players AS rp
             INNER JOIN {{ ref('fct_rounds') }} AS r ON rp.game_id = r.game_id AND rp.round_index = r.round_index
@@ -218,6 +229,9 @@ WITH
             LEFT JOIN {{ ref('int_round_agari_turn') }} AS agt_winner ON rp.game_id = agt_winner.game_id AND rp.round_index = agt_winner.round_index AND r.agari_winner = agt_winner.player
             INNER JOIN score_changes AS sc ON rp.game_id = sc.game_id AND rp.round_index = sc.round_index AND rp.player_seat = sc.seat
             INNER JOIN starting_ranks AS sr ON rp.game_id = sr.game_id AND rp.round_index = sr.round_index AND rp.player_seat = sr.seat
+            LEFT JOIN {{ ref('int_dealer_renchan') }} AS renchan ON rp.game_id = renchan.game_id AND rp.round_index = renchan.round_index AND rp.player_seat = renchan.player
+            LEFT JOIN {{ ref('int_shanten_modori') }} AS sm ON rp.game_id = sm.game_id AND rp.round_index = sm.round_index AND rp.player_seat = sm.player
+            LEFT JOIN {{ ref('int_toonaki') }} AS tn ON rp.game_id = tn.game_id AND rp.round_index = tn.round_index AND rp.player_seat = tn.player
     )
 
     -- 放銃先（和了者）のリーチ/副露状態を取得

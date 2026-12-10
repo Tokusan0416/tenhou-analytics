@@ -111,3 +111,13 @@ models:
     description: 放銃先の翻数（非放銃時はNULL）
   - name: agari_rank
     description: 和了ランク（0=なし〜5=役満、非アガリ時はNULL）
+  - name: is_renchan
+    description: 親連チャンフラグ（親番の局で次局も親だったか）
+  - name: shanten_modori_total
+    description: シャンテン戻し判定対象の打牌数（リーチ後除く）
+  - name: shanten_modori_count
+    description: シャンテン悪化打牌数
+  - name: toonaki_total
+    description: 遠鳴き判定対象の副露数
+  - name: toonaki_count
+    description: 遠鳴き（鳴き直後shanten≥3）の副露数

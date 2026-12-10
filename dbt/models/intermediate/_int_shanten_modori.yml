@@ -1,0 +1,21 @@
+version: 2
+models:
+- name: int_shanten_modori
+  description: シャンテン戻し率算出のための局×プレイヤー単位の集計ビュー。リーチ前の打牌においてシャンテン数が悪化した回数と全打牌数を集約する
+  columns:
+  - name: game_id
+    description: 対局ID
+    tests:
+    - not_null
+  - name: round_index
+    description: 局インデックス
+    tests:
+    - not_null
+  - name: player
+    description: プレイヤーの席番号（0-3）
+    tests:
+    - not_null
+  - name: total_discards
+    description: リーチ前の全打牌数（シャンテン戻し率の分母）
+  - name: modori_count
+    description: シャンテン戻し打牌数（前の打牌よりシャンテン数が増加した回数）

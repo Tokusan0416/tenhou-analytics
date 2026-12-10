@@ -29,6 +29,9 @@ def load_round_player_stats():
             ,is_reach, is_first_reach, is_naki, naki_count
             ,dora_count, ura_dora_count, aka_dora_count, score_change
             ,opponents_reach_count, opponents_naki_count
+            ,is_renchan
+            ,shanten_modori_total, shanten_modori_count
+            ,toonaki_total, toonaki_count
         FROM `tenhou_warehouse.fct_round_player_stats`
         WHERE is_me
         ORDER BY game_id, round_index
@@ -213,6 +216,25 @@ def build_correlation_stats(
 # ==============================
 
 
+def _yaku_rate(df: pd.DataFrame, yaku_name: str, agari_n: int) -> float:
+    """アガリ中の特定役の出現率（%）。"""
+    if agari_n == 0:
+        return 0.0
+    agari = df[df["is_agari"]]
+    has_yaku = agari["agari_yaku"].fillna("").str.contains(yaku_name).sum()
+    return has_yaku / agari_n * 100
+
+
+def _tanpin_rate(df: pd.DataFrame, agari_n: int) -> float:
+    """アガリ中のタンピン（断幺+平和）率（%）。"""
+    if agari_n == 0:
+        return 0.0
+    agari = df[df["is_agari"]]
+    yaku = agari["agari_yaku"].fillna("")
+    has_both = (yaku.str.contains("断幺") & yaku.str.contains("平和")).sum()
+    return has_both / agari_n * 100
+
+
 def calc_stats(df: pd.DataFrame) -> dict | None:
     if df.empty:
         return None
@@ -267,6 +289,31 @@ def calc_stats(df: pd.DataFrame) -> dict | None:
         * (df.loc[df["is_agari"], "agari_ten"].mean() if agari_n else 0),
         "defense_efficiency": (houjuu_n / n)
         * (df.loc[df["is_houjuu"], "houjuu_ten"].mean() if houjuu_n else 0),
+        # ピンフ率・タンピン率（アガリ中の割合）
+        "pinfu_rate": _yaku_rate(df, "平和", agari_n),
+        "tanpin_rate": _tanpin_rate(df, agari_n),
+        # 副露和了率（副露した局でアガった割合）
+        "naki_agari_rate": (df["is_naki"] & df["is_agari"]).sum() / naki_n * 100
+        if naki_n
+        else 0,
+        # リーチ後放銃率
+        "reach_houjuu_rate": (df["is_reach"] & df["is_houjuu"]).sum() / reach_n * 100
+        if reach_n
+        else 0,
+        # 親連チャン率（is_dealerかつis_renchanの割合）
+        "dealer_renchan_rate": df.loc[df["is_dealer"], "is_renchan"].mean() * 100
+        if "is_renchan" in df.columns and df["is_dealer"].any()
+        else 0,
+        # シャンテン戻し率
+        "shanten_modori_rate": df["shanten_modori_count"].sum()
+        / df["shanten_modori_total"].sum()
+        * 100
+        if "shanten_modori_total" in df.columns and df["shanten_modori_total"].sum() > 0
+        else 0,
+        # 遠鳴き率
+        "toonaki_rate": df["toonaki_count"].sum() / df["toonaki_total"].sum() * 100
+        if "toonaki_total" in df.columns and df["toonaki_total"].sum() > 0
+        else 0,
     }
 
 
@@ -319,6 +366,13 @@ def stats_to_row(label: str, s: dict, gs: dict | None = None) -> dict:
     row["攻撃効率"] = f"{s['attack_efficiency']:.2f}"
     row["守備効率"] = f"{s['defense_efficiency']:.2f}"
     row["総合効率"] = f"{s['attack_efficiency'] - s['defense_efficiency']:+.2f}"
+    row["ピンフ率"] = f"{s['pinfu_rate']:.2f}%"
+    row["タンピン率"] = f"{s['tanpin_rate']:.2f}%"
+    row["副露和了率"] = f"{s['naki_agari_rate']:.2f}%"
+    row["リーチ後放銃率"] = f"{s['reach_houjuu_rate']:.2f}%"
+    row["親連チャン率"] = f"{s['dealer_renchan_rate']:.2f}%"
+    row["シャンテン戻し率"] = f"{s['shanten_modori_rate']:.2f}%"
+    row["遠鳴き率"] = f"{s['toonaki_rate']:.2f}%"
     return row
 
 

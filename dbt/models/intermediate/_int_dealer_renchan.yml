@@ -1,0 +1,19 @@
+version: 2
+models:
+- name: int_dealer_renchan
+  description: 親番連チャン判定ビュー。各局の親プレイヤーについて、次の局も同じプレイヤーが親かどうかを判定する
+  columns:
+  - name: game_id
+    description: 対局ID
+    tests:
+    - not_null
+  - name: round_index
+    description: 局インデックス
+    tests:
+    - not_null
+  - name: player
+    description: 親プレイヤーの席番号（0-3）
+    tests:
+    - not_null
+  - name: is_renchan
+    description: 連チャンフラグ（次の局も同じプレイヤーが親の場合 TRUE）
