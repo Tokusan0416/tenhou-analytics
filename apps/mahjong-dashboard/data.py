@@ -50,6 +50,21 @@ def load_all_round_player_stats():
     """)
 
 
+def load_benchmark_stats():
+    """Rate帯×卓×段位帯別のベンチマーク統計。"""
+    return query_df("""
+        SELECT
+            lobby, rate_band, dan_band
+            ,num_players, total_rounds
+            ,agari_rate, avg_agari_ten
+            ,houjuu_rate, avg_houjuu_ten
+            ,reach_rate, first_reach_rate, naki_rate
+            ,hi_tsumo_rate, avg_score_change
+            ,attack_efficiency, defense_efficiency
+        FROM `tenhou_marts.mart_benchmark_stats`
+    """)
+
+
 def load_game_results():
     return query_df("""
         SELECT

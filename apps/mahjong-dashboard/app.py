@@ -43,6 +43,7 @@ from data import (
     calc_tenpai_group_stats,
     grouped_stats_table,
     load_all_round_player_stats,
+    load_benchmark_stats,
     load_game_results,
     load_hand_states_by_turn,
     load_round_player_stats,
@@ -64,6 +65,7 @@ def main():
     yaku_detail = load_yaku_detail()
     tenpai_data = load_tenpai_stats()
     hand_states = load_hand_states_by_turn()
+    benchmark = load_benchmark_stats()
 
     if rounds_raw.empty:
         st.warning("データがありません。mjlogファイルをロードしてください。")
@@ -266,6 +268,140 @@ def main():
         d2.metric("親連チャン率", f"{stats['dealer_renchan_rate']:.2f}%")
         d2.metric("シャンテン戻し率", f"{stats['shanten_modori_rate']:.2f}%")
         d3.metric("遠鳴き率", f"{stats['toonaki_rate']:.2f}%")
+
+        st.divider()
+
+        # ベンチマーク比較
+        st.subheader("同帯プレイヤーとの比較")
+        if not benchmark.empty and game_stats:
+            # 自分の現在Rate帯を算出
+            my_rate = (
+                filtered_games["rate"].iloc[-1]
+                if "rate" in filtered_games.columns and not filtered_games.empty
+                else None
+            )
+            my_lobby = (
+                rounds["lobby"].mode().iloc[0]
+                if "lobby" in rounds.columns and not rounds["lobby"].mode().empty
+                else None
+            )
+
+            bench_axis = st.radio(
+                "比較軸",
+                ["Rate帯（50刻み）", "段位帯"],
+                horizontal=True,
+                key="bench_axis",
+            )
+
+            if bench_axis == "Rate帯（50刻み）":
+                bench_col = "rate_band"
+                bench_filtered = (
+                    benchmark[benchmark["lobby"] == my_lobby] if my_lobby else benchmark
+                )
+                if my_rate is not None:
+                    my_band = int(my_rate // 50 * 50)
+                    st.caption(
+                        f"あなたのRate帯: R{my_band}〜{my_band + 49}（{my_lobby}）"
+                    )
+                else:
+                    my_band = None
+            else:
+                bench_col = "dan_band"
+                bench_filtered = (
+                    benchmark[benchmark["lobby"] == my_lobby] if my_lobby else benchmark
+                )
+                my_band = None
+
+            if not bench_filtered.empty:
+                bench_metrics = {
+                    "agari_rate": ("アガリ率", f"{stats['agari_rate']:.2f}%", "%"),
+                    "avg_agari_ten": (
+                        "アガリ打点",
+                        f"{int(stats['avg_agari_ten']):,}",
+                        "",
+                    ),
+                    "houjuu_rate": ("放銃率", f"{stats['houjuu_rate']:.2f}%", "%"),
+                    "avg_houjuu_ten": (
+                        "放銃打点",
+                        f"{int(stats['avg_houjuu_ten']):,}",
+                        "",
+                    ),
+                    "reach_rate": ("リーチ率", f"{stats['reach_rate']:.2f}%", "%"),
+                    "naki_rate": ("副露率", f"{stats['naki_rate']:.2f}%", "%"),
+                    "attack_efficiency": (
+                        "攻撃効率",
+                        f"{stats['attack_efficiency']:.2f}",
+                        "",
+                    ),
+                    "defense_efficiency": (
+                        "守備効率",
+                        f"{stats['defense_efficiency']:.2f}",
+                        "",
+                    ),
+                }
+
+                # 帯別の集計（同一帯のベンチマーク行を平均）
+                bench_agg = (
+                    bench_filtered.groupby(bench_col)
+                    .agg(
+                        total_rounds=("total_rounds", "sum"),
+                        num_players=("num_players", "sum"),
+                        **{
+                            k: (
+                                k,
+                                lambda x, col=k: (
+                                    (
+                                        x * bench_filtered.loc[x.index, "total_rounds"]
+                                    ).sum()
+                                    / bench_filtered.loc[x.index, "total_rounds"].sum()
+                                    if bench_filtered.loc[x.index, "total_rounds"].sum()
+                                    > 0
+                                    else 0
+                                ),
+                            )
+                            for k in bench_metrics
+                        },
+                    )
+                    .reset_index()
+                )
+
+                # テーブル表示
+                rows = []
+                for _, brow in bench_agg.sort_values(bench_col).iterrows():
+                    band_label = (
+                        f"R{int(brow[bench_col])}"
+                        if bench_col == "rate_band"
+                        else brow[bench_col]
+                    )
+                    is_my_band = (
+                        bench_col == "rate_band"
+                        and my_band is not None
+                        and int(brow[bench_col]) == my_band
+                    )
+                    row = {
+                        "帯": f"{'★ ' if is_my_band else ''}{band_label}",
+                        "人数": int(brow["num_players"]),
+                        "局数": int(brow["total_rounds"]),
+                    }
+                    for k, (label, _, suffix) in bench_metrics.items():
+                        val = brow[k]
+                        if suffix == "%":
+                            row[label] = f"{val:.2f}%"
+                        elif k in ("avg_agari_ten", "avg_houjuu_ten"):
+                            row[label] = f"{int(val):,}" if pd.notna(val) else "-"
+                        else:
+                            row[label] = f"{val:.2f}"
+                    rows.append(row)
+
+                # 自分の行を追加
+                my_row = {"帯": "★ 自分", "人数": 1, "局数": stats["total_rounds"]}
+                for k, (label, my_val, _) in bench_metrics.items():
+                    my_row[label] = my_val
+                rows.append(my_row)
+
+                st.dataframe(
+                    pd.DataFrame(rows), use_container_width=True, hide_index=True
+                )
 
         st.divider()
 
