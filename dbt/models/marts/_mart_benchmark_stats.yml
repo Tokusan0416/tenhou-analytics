@@ -1,0 +1,37 @@
+version: 2
+models:
+- name: mart_benchmark_stats
+  description: ベンチマーク統計（Rate帯50刻み×卓×段位帯別の全プレイヤー集計）
+  columns:
+  - name: lobby
+    description: 卓の種別
+  - name: rate_band
+    description: Rate帯（50刻み、例：1800=R1800-1849）
+  - name: dan_band
+    description: 段位帯（級位/初段〜三段/四段〜六段/七段以上）
+  - name: num_players
+    description: プレイヤー数
+  - name: total_rounds
+    description: 局数
+  - name: agari_rate
+    description: アガリ率（%）
+  - name: avg_agari_ten
+    description: 平均アガリ打点
+  - name: houjuu_rate
+    description: 放銃率（%）
+  - name: avg_houjuu_ten
+    description: 平均放銃打点
+  - name: reach_rate
+    description: リーチ率（%）
+  - name: first_reach_rate
+    description: 先制リーチ率（%）
+  - name: naki_rate
+    description: 副露率（%）
+  - name: hi_tsumo_rate
+    description: 被ツモ率（%）
+  - name: avg_score_change
+    description: 平均局収支
+  - name: attack_efficiency
+    description: 攻撃効率（アガリ率×アガリ打点）
+  - name: defense_efficiency
+    description: 守備効率（放銃率×放銃打点）
