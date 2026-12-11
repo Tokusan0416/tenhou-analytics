@@ -205,7 +205,16 @@ def render_kpi_metrics(stats, game_stats, prev_stats, prev_game_stats):
 
 
 def render_radar_chart(stats, all_rounds):
-    categories = ["アガリ率", "打点(千点)", "リーチ率", "副露率", "守備力", "局収支"]
+    categories = [
+        "アガリ率",
+        "打点(千点)",
+        "リーチ率",
+        "副露率",
+        "放銃回避",
+        "放銃打点抑制",
+        "総合効率",
+        "局収支",
+    ]
     others = all_rounds[~all_rounds["is_me"]]
     avg = {
         "ar": others["is_agari"].mean() * 100 if not others.empty else 20,
@@ -215,20 +224,46 @@ def render_radar_chart(stats, all_rounds):
         "rr": others["is_reach"].mean() * 100 if not others.empty else 20,
         "nr": others["is_naki"].mean() * 100 if not others.empty else 30,
         "hr": others["is_houjuu"].mean() * 100 if not others.empty else 12,
+        "ht": (others.loc[others["is_houjuu"], "houjuu_ten"].mean() / 1000)
+        if others["is_houjuu"].any()
+        else 5,
+        "te": (
+            others["is_agari"].mean()
+            * others.loc[others["is_agari"], "agari_ten"].mean()
+            - others["is_houjuu"].mean()
+            * others.loc[others["is_houjuu"], "houjuu_ten"].mean()
+        )
+        if not others.empty and others["is_agari"].any() and others["is_houjuu"].any()
+        else 0,
         "sc": others["score_change"].mean() if not others.empty else 0,
     }
 
     def n(val, lo, hi):
         return max(0, min(1, (val - lo) / (hi - lo))) if hi != lo else 0.5
 
-    R = [(10, 30), (3, 10), (10, 35), (15, 45), (80, 95), (-10, 15)]
+    # (lo, hi) — 高い方がレーダー外側
+    # 放銃回避: 100-放銃率 (高い=良い)
+    # 放銃打点抑制: 10000-放銃打点 (低い打点=良い、反転して表示)
+    R = [
+        (10, 30),  # アガリ率
+        (3, 10),  # 打点(千点)
+        (10, 35),  # リーチ率
+        (15, 45),  # 副露率
+        (80, 95),  # 放銃回避 (100-放銃率)
+        (3, 10),  # 放銃打点抑制 (10-放銃打点/千点、低い方が良い→反転)
+        (-500, 1500),  # 総合効率
+        (-10, 15),  # 局収支
+    ]
+    my_te = stats["attack_efficiency"] - stats["defense_efficiency"]
     my = [
         n(stats["agari_rate"], *R[0]),
         n(stats["avg_agari_ten"] / 1000, *R[1]),
         n(stats["reach_rate"], *R[2]),
         n(stats["naki_rate"], *R[3]),
         n(100 - stats["houjuu_rate"], *R[4]),
-        n(stats["avg_score_change"], *R[5]),
+        n(10 - stats["avg_houjuu_ten"] / 1000, *R[5]),
+        n(my_te, *R[6]),
+        n(stats["avg_score_change"], *R[7]),
     ]
     av = [
         n(avg["ar"], *R[0]),
@@ -236,7 +271,9 @@ def render_radar_chart(stats, all_rounds):
         n(avg["rr"], *R[2]),
         n(avg["nr"], *R[3]),
         n(100 - avg["hr"], *R[4]),
-        n(avg["sc"], *R[5]),
+        n(10 - avg["ht"], *R[5]),
+        n(avg["te"], *R[6]),
+        n(avg["sc"], *R[7]),
     ]
 
     fig = go.Figure()
