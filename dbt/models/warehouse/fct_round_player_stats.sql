@@ -103,6 +103,7 @@ WITH
     ,base AS (
         SELECT
             rp.game_id
+            ,PARSE_DATE('%Y%m%d', SUBSTR(rp.game_id, 1, 8)) AS game_date
             ,rp.round_index
             ,rp.round_number
             ,rp.honba

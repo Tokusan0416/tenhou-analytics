@@ -7,6 +7,8 @@ models:
     description: 対局ID
     tests:
     - not_null
+  - name: game_date
+    description: 対局日（game_idから抽出）
   - name: round_index
     description: 局インデックス
     tests:

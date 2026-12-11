@@ -83,6 +83,24 @@ tests/                         # テスト
 - `Action`: アクション（type=draw/discard/chi/pon/kan/reach, player, tile, turn）
 - `PlayerInfo`: プレイヤー（seat, name, dan, rate）
 
+## 設計方針
+
+### ビジネスロジックはDWH側に集約
+- **判定ロジック**（何がアガリか、何がピンフか等）はdbtモデル（fct/int）のカラムとして定義
+- **アプリ（Streamlit）は薄い集計層**：fctのboolean/数値カラムに対する `mean()` / `sum()` / `count()` のみ
+- agari_yakuの文字列パースなどをアプリ側で行わない（has_pinfu等のbooleanカラムを使う）
+- 自然言語SQL分析（tenhou-ask）からも同じカラムでクエリ可能にする
+
+### dbtモデル管理
+- 全モデルに `_model_name.yml` を用意（description + not_nullテスト）
+- ymlのカラム定義はSQL SELECTと一致させる（幽霊カラムを作らない）
+- intermediateモデルはビュー、warehouse/martsはテーブルとして実体化
+
+### アプリ側のクエリ
+- `SELECT *` ではなく必要カラムを明示
+- アプリ側でBQクエリにJOINやCASE WHENを書かない（dbtモデルを参照するだけ）
+- 日付はfctの `game_date` カラムを使用（`game_id.str[:8]` のパースをしない）
+
 ## コーディング規約
 
 - Python: ruffでフォーマット・リント

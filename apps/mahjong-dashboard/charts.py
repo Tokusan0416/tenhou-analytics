@@ -513,7 +513,7 @@ def render_yaku_bar(yaku_df, total_agari):
 
 def render_trend_chart(rounds, games, period):
     rounds = rounds.copy()
-    rounds["date"] = pd.to_datetime(rounds["game_id"].str[:8], format="%Y%m%d")
+    rounds["date"] = pd.to_datetime(rounds["game_date"])
     fmt = {"日別": "%m/%d", "月別": "%Y-%m", "年別": "%Y"}[period]
     rounds["period"] = rounds["date"].dt.strftime(fmt)
 

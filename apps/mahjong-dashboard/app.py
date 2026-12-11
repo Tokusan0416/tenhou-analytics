@@ -71,12 +71,12 @@ def main():
 
     # 日付カラムを事前追加
     rounds_raw = rounds_raw.copy()
-    rounds_raw["_date"] = pd.to_datetime(rounds_raw["game_id"].str[:8], format="%Y%m%d")
+    rounds_raw["_date"] = pd.to_datetime(rounds_raw["game_date"])
     games = games.copy()
     if "game_date_jst" in games.columns:
         games["_date"] = pd.to_datetime(games["game_date_jst"])
     else:
-        games["_date"] = pd.to_datetime(games["game_id"].str[:8], format="%Y%m%d")
+        games["_date"] = pd.to_datetime(games["game_date_jst"])
 
     # ===== サイドバー =====
     st.sidebar.header("フィルタ")
@@ -503,9 +503,9 @@ def main():
             )
             col_r2.metric("流局時収支", f"{ryuukyoku['score_change'].mean():+.1f}")
 
-            # テンパイ/不聴の内訳（is_agari=Falseかつis_houjuu=Falseの局でscore_change > 0ならテンパイと推定）
-            tenpai_ryuu = ryuukyoku[ryuukyoku["score_change"] > 0]
-            noten_ryuu = ryuukyoku[ryuukyoku["score_change"] <= 0]
+            # テンパイ/不聴の内訳（fctのis_tenpaiカラムを使用）
+            tenpai_ryuu = ryuukyoku[ryuukyoku["is_tenpai"].fillna(False)]
+            noten_ryuu = ryuukyoku[~ryuukyoku["is_tenpai"].fillna(False)]
             tenpai_rate = len(tenpai_ryuu) / ryuu_n * 100 if ryuu_n else 0
             col_r3.metric(
                 "流局時聴牌率",
@@ -606,7 +606,7 @@ def main():
             key="yaku_period",
         )
         r_yaku = yaku_rounds.copy()
-        r_yaku["_date"] = pd.to_datetime(r_yaku["game_id"].str[:8], format="%Y%m%d")
+        r_yaku["_date"] = pd.to_datetime(r_yaku["game_date"])
         fmt = {"日別": "%m/%d", "月別": "%Y-%m", "年別": "%Y"}[yaku_period]
         r_yaku["_period"] = r_yaku["_date"].dt.strftime(fmt)
 
@@ -1233,9 +1233,7 @@ def main():
     # --- 東場/南場タブ ---
     with tab_wind:
         rw = rounds.copy()
-        rw["wind_group"] = rw["round_number"].apply(
-            lambda x: "東場" if x <= 3 else "南場" if x <= 7 else "西場"
-        )
+        rw["wind_group"] = rw["wind"]
         st.subheader("場別スタッツ比較")
         st.dataframe(
             grouped_stats_table(rw, "wind_group"),
