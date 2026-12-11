@@ -21,12 +21,14 @@ def query_df(sql: str):
 def load_round_player_stats():
     return query_df("""
         SELECT
-            game_id, round_index, round_number, player_seat, lobby
+            game_id, game_date, round_index, round_number, player_seat, lobby
+            ,wind
             ,is_dealer, result_type, rank_at_start
             ,is_agari, is_tsumo, agari_ten, agari_han, agari_yaku, agari_type, agari_turn
             ,is_houjuu, houjuu_ten, houjuu_turn, houjuu_to_type
             ,is_hi_tsumo, hi_tsumo_ten, is_yoko_ido
             ,is_reach, is_first_reach, is_naki, naki_count
+            ,is_tenpai
             ,dora_count, ura_dora_count, aka_dora_count, score_change
             ,opponents_reach_count, opponents_naki_count
             ,is_renchan
@@ -79,28 +81,23 @@ def load_hand_states_by_turn():
     """巡目別のシャンテン数データ（自分のみ）。dbt int_hand_states_turnを参照。"""
     return query_df("""
         SELECT
-            ht.game_id
-            ,ht.round_index
-            ,ht.action_index
-            ,ht.shanten
-            ,ht.is_tenpai
-            ,ht.action_type
-            ,ht.turn
-        FROM `tenhou_staging.int_hand_states_turn` AS ht
-        INNER JOIN `tenhou_warehouse.fct_games` AS g
-            ON ht.game_id = g.game_id AND ht.player = g.seat
-        WHERE g.is_me
-        ORDER BY ht.game_id, ht.round_index, ht.action_index
+            game_id, round_index, action_index
+            ,shanten, is_tenpai, action_type, turn
+        FROM `tenhou_staging.int_hand_states_turn`
+        WHERE is_me
+        ORDER BY game_id, round_index, action_index
     """)
 
 
 def load_yaku_detail():
+    """役別アガリデータ（dbt int_yaku_explodedを参照）。"""
     return query_df("""
-        SELECT rps.game_id, rps.round_index, rps.round_number,
-               rps.is_dealer, rps.rank_at_start, rps.is_naki, rps.agari_yaku,
-               rps.agari_ten, rps.agari_han
-        FROM `tenhou_warehouse.fct_round_player_stats` AS rps
-        WHERE rps.is_me AND rps.is_agari AND rps.agari_yaku IS NOT NULL
+        SELECT
+            game_id, round_index, player_seat
+            ,is_dealer, is_naki, is_reach
+            ,yaku_name, han, agari_ten, agari_han
+        FROM `tenhou_staging.int_yaku_exploded`
+        WHERE is_me
     """)
 
 
@@ -122,7 +119,7 @@ def build_correlation_stats(
         return pd.DataFrame()
 
     r = rounds.copy()
-    r["_date"] = pd.to_datetime(r["game_id"].str[:8], format="%Y%m%d")
+    r["_date"] = pd.to_datetime(r["game_date"])
 
     if unit == "対局別":
         group_col = "game_id"
@@ -421,7 +418,7 @@ def calc_tenpai_group_stats(
 def process_yaku_data(
     yaku_detail: pd.DataFrame, filtered_rounds: pd.DataFrame
 ) -> pd.DataFrame:
-    """役名×翻数で集計。"""
+    """役名×翻数で集計（int_yaku_explodedを参照、フィルタ連動）。"""
     if filtered_rounds.empty or yaku_detail.empty:
         return pd.DataFrame()
     filtered = yaku_detail.merge(
@@ -432,32 +429,8 @@ def process_yaku_data(
     if filtered.empty:
         return pd.DataFrame()
 
-    rows = []
-    for _, r in filtered.iterrows():
-        for entry in str(r["agari_yaku"]).split(","):
-            parts = entry.rsplit(":", 1)
-            if len(parts) != 2:
-                continue
-            name_raw, han_str = parts[0], parts[1]
-            if name_raw in ("ドラ", "裏ドラ", "赤ドラ"):
-                continue
-            for prefix in ("場風 ", "自風 ", "役牌 "):
-                if name_raw.startswith(prefix):
-                    name_raw = name_raw[len(prefix) :]
-                    break
-            rows.append(
-                {
-                    "yaku_name": name_raw,
-                    "han": int(han_str),
-                    "agari_ten": r.get("agari_ten", 0),
-                }
-            )
-
-    if not rows:
-        return pd.DataFrame()
-    df = pd.DataFrame(rows)
     return (
-        df.groupby(["yaku_name", "han"])
+        filtered.groupby(["yaku_name", "han"])
         .agg(
             count=("agari_ten", "size"),
             avg_ten=("agari_ten", "mean"),
@@ -493,7 +466,7 @@ def build_trend_table(
 ) -> pd.DataFrame | None:
     """期間別のスタッツ一覧テーブル。"""
     rounds = rounds.copy()
-    rounds["date"] = pd.to_datetime(rounds["game_id"].str[:8], format="%Y%m%d")
+    rounds["date"] = pd.to_datetime(rounds["game_date"])
     fmt = {"日別": "%m/%d", "月別": "%Y-%m", "年別": "%Y"}[period]
     rounds["period"] = rounds["date"].dt.strftime(fmt)
 

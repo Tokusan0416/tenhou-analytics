@@ -1,0 +1,37 @@
+version: 2
+models:
+- name: int_yaku_exploded
+  description: 役別アガリの展開（1行=1局×1プレイヤー×1役、ドラ系除外・prefix除去済み）
+  columns:
+  - name: game_id
+    description: 対局ID
+    tests:
+    - not_null
+  - name: game_date
+    description: 対局日
+  - name: round_index
+    description: 局インデックス
+    tests:
+    - not_null
+  - name: player_seat
+    description: プレイヤーの席番号（0-3）
+    tests:
+    - not_null
+  - name: player_name
+    description: プレイヤー名
+  - name: is_me
+    description: 自分フラグ
+  - name: is_dealer
+    description: 親フラグ
+  - name: is_naki
+    description: 副露フラグ
+  - name: is_reach
+    description: リーチフラグ
+  - name: agari_ten
+    description: アガリ点数
+  - name: agari_han
+    description: 合計翻数
+  - name: han
+    description: この役の翻数
+  - name: yaku_name
+    description: 役名（prefix除去済み）

@@ -31,5 +31,7 @@ models:
     description: 待ち枚数（山残り枚数）
   - name: wait_count_visible
     description: 待ち枚数（見た目枚数）
+  - name: is_me
+    description: 自分フラグ
   - name: turn
     description: 打牌巡目（プレイヤーごとの打牌回数）
