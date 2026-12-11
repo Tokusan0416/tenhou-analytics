@@ -13,13 +13,8 @@ WITH
             ,g.dan
             -- Rate帯（50刻み）
             ,CAST(FLOOR(g.rate / 50) * 50 AS INT64) AS rate_band
-            -- 段位帯
-            ,CASE
-                WHEN g.dan <= 9 THEN '級位'
-                WHEN g.dan <= 12 THEN '初段〜三段'
-                WHEN g.dan <= 15 THEN '四段〜六段'
-                ELSE '七段以上'
-            END AS dan_band
+            -- 段位（個別）
+            ,{{ dan_label('g.dan') }} AS dan_band
             -- 局指標
             ,rps.is_agari
             ,rps.agari_ten

@@ -301,7 +301,7 @@ def main():
                 if my_rate is not None:
                     my_band = int(my_rate // 50 * 50)
                     st.caption(
-                        f"あなたのRate帯: R{my_band}〜{my_band + 49}（{my_lobby}）"
+                        f"あなたのRate帯: R{my_band}~{my_band + 49}（{my_lobby}）"
                     )
                 else:
                     my_band = None
@@ -368,18 +368,13 @@ def main():
                 # テーブル表示
                 rows = []
                 for _, brow in bench_agg.sort_values(bench_col).iterrows():
-                    band_label = (
-                        f"R{int(brow[bench_col])}"
-                        if bench_col == "rate_band"
-                        else brow[bench_col]
-                    )
-                    is_my_band = (
-                        bench_col == "rate_band"
-                        and my_band is not None
-                        and int(brow[bench_col]) == my_band
-                    )
+                    if bench_col == "rate_band":
+                        band_val = int(brow[bench_col])
+                        band_label = f"R{band_val}~{band_val + 49}"
+                    else:
+                        band_label = brow[bench_col]
                     row = {
-                        "帯": f"{'★ ' if is_my_band else ''}{band_label}",
+                        "帯": band_label,
                         "人数": int(brow["num_players"]),
                         "局数": int(brow["total_rounds"]),
                     }
@@ -394,7 +389,7 @@ def main():
                     rows.append(row)
 
                 # 自分の行を追加
-                my_row = {"帯": "★ 自分", "人数": 1, "局数": stats["total_rounds"]}
+                my_row = {"帯": "自分", "人数": 1, "局数": stats["total_rounds"]}
                 for k, (label, my_val, _) in bench_metrics.items():
                     my_row[label] = my_val
                 rows.append(my_row)
