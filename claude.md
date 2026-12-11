@@ -116,6 +116,14 @@ tests/                         # テスト
 - dbtモデルの追加・編集時は必ず対応する `_model_name.yml` のメタデータ（description, テスト）も更新すること
 - `persist_docs` 有効のため、dbt run時にBigQueryのテーブル/カラム説明に自動反映される
 
+### PR前の必須チェック
+
+1. **dbt ymlカバレッジ**: `python dbt/scripts/check_yml_coverage.py` を実行し、全モデルにymlがあることを確認（CIでも自動実行）
+2. **アプリ側のロジック漏れ確認**: 新しいカラムや指標を追加した場合、以下を確認:
+   - 判定ロジック（文字列パース、CASE WHEN等）がdbt側にあるか
+   - アプリ側は `mean()` / `sum()` / `count()` のみか
+   - アプリ側のBQクエリにJOINやビジネスロジックが含まれていないか
+
 ### ブランチ運用
 
 - mainへの直接pushは禁止。必ず **feature/xxx ブランチを作成しPR経由でマージ** する

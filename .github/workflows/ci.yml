@@ -58,6 +58,9 @@ jobs:
       - name: dbt deps
         run: cd dbt && uv run --group dbt dbt deps --profiles-dir .
 
+      - name: dbt yml coverage check
+        run: python dbt/scripts/check_yml_coverage.py
+
       - name: dbt compile
         run: cd dbt && uv run --group dbt dbt compile --profiles-dir .
         env:
