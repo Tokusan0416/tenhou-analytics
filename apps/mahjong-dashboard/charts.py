@@ -469,6 +469,7 @@ def render_score_donut(rounds, col, title, colors):
     fig.update_layout(
         title={"text": title, "x": 0.5, "font": {"size": 14}},
         xaxis_title="回数",
+        yaxis={"type": "category"},
         height=max(300, len(counts) * 24 + 80),
         margin={"t": 50, "b": 30, "l": 80, "r": 60},
         showlegend=False,
