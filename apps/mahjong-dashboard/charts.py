@@ -444,35 +444,33 @@ def render_dan_chart(games):
 
 
 def render_score_donut(rounds, col, title, colors):
-    data = rounds[rounds[col].notna()][col]
+    data = rounds[rounds[col].notna()][col].astype(int)
     if data.empty:
         return None
-    bins = [0, 2000, 4000, 8000, 12000, float("inf")]
-    labels = ["〜2000", "2000〜4000", "4000〜8000", "8000〜12000", "12000〜"]
-    counts = (
-        pd.cut(data, bins=bins, labels=labels, right=False)
-        .value_counts()
-        .reindex(labels)
-        .fillna(0)
-    )
+    # 点数の小さい順（横棒は下→上なのでdescendingで並べて上が小さくなるように）
+    counts = data.value_counts().sort_index(ascending=False)
+    labels = [f"{v:,}" for v in counts.index]
+    total = counts.sum()
+    pcts = [f"{v / total * 100:.1f}%" for v in counts.values]
 
     fig = go.Figure(
         data=[
-            go.Pie(
-                labels=counts.index,
-                values=counts.values,
-                hole=0.45,
-                marker_colors=colors,
-                textinfo="label+percent",
+            go.Bar(
+                y=labels,
+                x=counts.values,
+                orientation="h",
+                marker_color=colors[0] if colors else COLORS["primary"],
+                text=[f"{v}回 ({p})" for v, p in zip(counts.values, pcts)],
                 textposition="outside",
-                hovertemplate="%{label}<br>%{value}回 (%{percent})<extra></extra>",
+                hovertemplate="打点: %{y}<br>%{x}回<extra></extra>",
             )
         ]
     )
     fig.update_layout(
         title={"text": title, "x": 0.5, "font": {"size": 14}},
-        height=350,
-        margin={"t": 50, "b": 30, "l": 10, "r": 10},
+        xaxis_title="回数",
+        height=max(300, len(counts) * 24 + 80),
+        margin={"t": 50, "b": 30, "l": 80, "r": 60},
         showlegend=False,
     )
     return fig
