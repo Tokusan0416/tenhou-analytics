@@ -447,26 +447,30 @@ def render_score_donut(rounds, col, title, colors):
     data = rounds[rounds[col].notna()][col].astype(int)
     if data.empty:
         return None
-    counts = data.value_counts().sort_index()
+    # 点数の小さい順（横棒は下→上なのでdescendingで並べて上が小さくなるように）
+    counts = data.value_counts().sort_index(ascending=False)
+    labels = [f"{v:,}" for v in counts.index]
+    total = counts.sum()
+    pcts = [f"{v / total * 100:.1f}%" for v in counts.values]
 
     fig = go.Figure(
         data=[
             go.Bar(
-                x=[f"{v:,}" for v in counts.index],
-                y=counts.values,
+                y=labels,
+                x=counts.values,
+                orientation="h",
                 marker_color=colors[0] if colors else COLORS["primary"],
-                text=[f"{v}" for v in counts.values],
-                textposition="auto",
-                hovertemplate="打点: %{x}<br>%{y}回<extra></extra>",
+                text=[f"{v}回 ({p})" for v, p in zip(counts.values, pcts)],
+                textposition="outside",
+                hovertemplate="打点: %{y}<br>%{x}回<extra></extra>",
             )
         ]
     )
     fig.update_layout(
         title={"text": title, "x": 0.5, "font": {"size": 14}},
-        xaxis_title="打点",
-        yaxis_title="回数",
-        height=350,
-        margin={"t": 50, "b": 30, "l": 10, "r": 10},
+        xaxis_title="回数",
+        height=max(300, len(counts) * 24 + 80),
+        margin={"t": 50, "b": 30, "l": 80, "r": 60},
         showlegend=False,
     )
     return fig
