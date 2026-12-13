@@ -1,0 +1,43 @@
+version: 2
+models:
+- name: int_hand_states_with_result
+  description: 巡目別手牌状態に局の結果を付与（1行=1巡目×1プレイヤー）
+  columns:
+  - name: game_id
+    description: 対局ID
+    tests:
+    - not_null
+  - name: round_index
+    description: 局インデックス
+    tests:
+    - not_null
+  - name: player
+    description: プレイヤーの席番号（0-3）
+    tests:
+    - not_null
+  - name: is_me
+    description: 自分フラグ
+  - name: turn
+    description: 打牌巡目
+  - name: shanten
+    description: シャンテン数
+  - name: is_tenpai
+    description: テンパイフラグ
+  - name: game_date
+    description: 対局日
+  - name: is_agari
+    description: アガリフラグ（局の最終結果）
+  - name: is_houjuu
+    description: 放銃フラグ（局の最終結果）
+  - name: score_change
+    description: 点数変動（局の最終結果）
+  - name: agari_ten
+    description: アガリ点数
+  - name: houjuu_ten
+    description: 放銃点数
+  - name: is_reach
+    description: リーチフラグ
+  - name: is_naki
+    description: 副露フラグ
+  - name: is_dealer
+    description: 親フラグ

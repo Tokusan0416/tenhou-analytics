@@ -92,6 +92,19 @@ def load_tenpai_stats():
     """)
 
 
+def load_hand_states_with_result():
+    """巡目別手牌状態+局結果（シャンテン分析ヒートマップ用）。"""
+    return query_df("""
+        SELECT
+            game_id, round_index, turn, shanten, is_tenpai
+            ,game_date, is_agari, is_houjuu, score_change
+            ,agari_ten, houjuu_ten
+            ,is_reach, is_naki, is_dealer
+        FROM `tenhou_staging.int_hand_states_with_result`
+        WHERE is_me
+    """)
+
+
 def load_hand_states_by_turn():
     """巡目別のシャンテン数データ（自分のみ）。dbt int_hand_states_turnを参照。"""
     return query_df("""

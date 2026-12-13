@@ -46,6 +46,7 @@ from data import (
     load_benchmark_stats,
     load_game_results,
     load_hand_states_by_turn,
+    load_hand_states_with_result,
     load_round_player_stats,
     load_tenpai_stats,
     load_yaku_detail,
@@ -65,6 +66,7 @@ def main():
     yaku_detail = load_yaku_detail()
     tenpai_data = load_tenpai_stats()
     hand_states = load_hand_states_by_turn()
+    hand_states_result = load_hand_states_with_result()
     benchmark = load_benchmark_stats()
 
     if rounds_raw.empty:
@@ -1046,19 +1048,6 @@ def main():
             st.subheader("テンパイ巡目別 アガリ率・放銃率")
             tenpai_reached = tenpai_filtered[tenpai_filtered["reached_tenpai"]].copy()
             if not tenpai_reached.empty and "tenpai_turn" in tenpai_reached.columns:
-                tenpai_reached["tenpai_bin"] = pd.cut(
-                    tenpai_reached["tenpai_turn"],
-                    bins=[0, 3, 6, 9, 12, 15, 18, 100],
-                    labels=[
-                        "1-3巡",
-                        "4-6巡",
-                        "7-9巡",
-                        "10-12巡",
-                        "13-15巡",
-                        "16-18巡",
-                        "19巡以降",
-                    ],
-                )
 
                 def _tenpai_turn_extra(subset, n):
                     reach_s = subset[subset["is_reach"]]
@@ -1073,14 +1062,149 @@ def main():
 
                 tb_rows = calc_tenpai_group_stats(
                     tenpai_reached,
-                    "tenpai_bin",
+                    "tenpai_turn",
                     "初回テンパイ巡目",
+                    label_suffix="巡",
                     extra_fn=_tenpai_turn_extra,
                 )
                 if tb_rows:
                     st.dataframe(
                         pd.DataFrame(tb_rows), use_container_width=True, hide_index=True
                     )
+
+            st.divider()
+
+            # 巡目×シャンテン数ヒートマップ
+            st.subheader("巡目×シャンテン数 ヒートマップ")
+            hs_r = (
+                hand_states_result[
+                    hand_states_result["game_id"].isin(filtered_game_ids)
+                ].copy()
+                if not hand_states_result.empty
+                else pd.DataFrame()
+            )
+
+            if not hs_r.empty:
+                hm_filter = st.radio(
+                    "フィルタ",
+                    ["ALL", "リーチ局", "ダマ局", "副露局"],
+                    horizontal=True,
+                    key="hm_filter",
+                )
+                if hm_filter == "リーチ局":
+                    hs_r = hs_r[hs_r["is_reach"]]
+                elif hm_filter == "ダマ局":
+                    hs_r = hs_r[~hs_r["is_reach"] & ~hs_r["is_naki"]]
+                elif hm_filter == "副露局":
+                    hs_r = hs_r[hs_r["is_naki"]]
+
+                hm_metric = st.selectbox(
+                    "指標",
+                    ["アガリ率", "放銃率", "局収支", "アガリ打点"],
+                    key="hm_metric",
+                )
+                metric_fn = {
+                    "アガリ率": lambda df: df["is_agari"].mean() * 100,
+                    "放銃率": lambda df: df["is_houjuu"].mean() * 100,
+                    "局収支": lambda df: df["score_change"].mean(),
+                    "アガリ打点": lambda df: (
+                        df.loc[df["is_agari"], "agari_ten"].mean()
+                        if df["is_agari"].any()
+                        else None
+                    ),
+                }
+
+                # ピボット集計
+                max_turn = min(int(hs_r["turn"].max()), 18) if not hs_r.empty else 0
+                max_shanten = (
+                    min(int(hs_r["shanten"].max()), 6) if not hs_r.empty else 0
+                )
+                hm_data = []
+                for t in range(1, max_turn + 1):
+                    for s in range(max_shanten + 1):
+                        subset = hs_r[(hs_r["turn"] == t) & (hs_r["shanten"] == s)]
+                        if len(subset) >= 3:
+                            val = metric_fn[hm_metric](subset)
+                            hm_data.append(
+                                {
+                                    "巡目": t,
+                                    "シャンテン": s,
+                                    "value": val,
+                                    "n": len(subset),
+                                }
+                            )
+
+                if hm_data:
+                    hm_df = pd.DataFrame(hm_data)
+                    pivot = hm_df.pivot(
+                        index="シャンテン", columns="巡目", values="value"
+                    )
+                    pivot_n = hm_df.pivot(
+                        index="シャンテン", columns="巡目", values="n"
+                    )
+
+                    # テキスト表示
+                    if hm_metric in ("アガリ率", "放銃率"):
+                        text = [
+                            [
+                                f"{v:.1f}%\n({int(pivot_n.loc[s, t])}局)"
+                                if pd.notna(v)
+                                else ""
+                                for t, v in row.items()
+                            ]
+                            for s, row in pivot.iterrows()
+                        ]
+                    elif hm_metric == "局収支":
+                        text = [
+                            [
+                                f"{v:+.0f}\n({int(pivot_n.loc[s, t])}局)"
+                                if pd.notna(v)
+                                else ""
+                                for t, v in row.items()
+                            ]
+                            for s, row in pivot.iterrows()
+                        ]
+                    else:
+                        text = [
+                            [
+                                f"{int(v):,}\n({int(pivot_n.loc[s, t])}局)"
+                                if pd.notna(v)
+                                else ""
+                                for t, v in row.items()
+                            ]
+                            for s, row in pivot.iterrows()
+                        ]
+
+                    colorscale = (
+                        [
+                            [0, COLORS["negative"]],
+                            [0.5, "#ffffff"],
+                            [1, COLORS["positive"]],
+                        ]
+                        if hm_metric == "局収支"
+                        else [[0, "#ffffff"], [1, COLORS["positive"]]]
+                        if hm_metric in ("アガリ率", "アガリ打点")
+                        else [[0, "#ffffff"], [1, COLORS["negative"]]]
+                    )
+
+                    fig = go.Figure(
+                        data=go.Heatmap(
+                            z=pivot.values,
+                            x=[f"{c}巡" for c in pivot.columns],
+                            y=[f"{s}シャンテン" for s in pivot.index],
+                            colorscale=colorscale,
+                            zmid=0 if hm_metric == "局収支" else None,
+                            text=text,
+                            texttemplate="%{text}",
+                            textfont={"size": 9},
+                            hovertemplate="巡目: %{x}<br>シャンテン: %{y}<br>値: %{z:.1f}<extra></extra>",
+                        )
+                    )
+                    fig.update_layout(
+                        height=max(300, len(pivot) * 60 + 80),
+                        margin={"t": 30, "b": 50},
+                    )
+                    st.plotly_chart(fig, use_container_width=True)
 
             st.divider()
 
