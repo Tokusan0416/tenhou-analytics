@@ -25,7 +25,7 @@ def load_round_player_stats():
             ,wind
             ,is_dealer, result_type, rank_at_start
             ,is_agari, is_tsumo, agari_ten, agari_han, agari_yaku, agari_type, agari_turn
-            ,is_houjuu, houjuu_ten, houjuu_turn, houjuu_to_type
+            ,is_houjuu, houjuu_ten, houjuu_han, houjuu_turn, houjuu_to_type
             ,is_hi_tsumo, hi_tsumo_ten, is_yoko_ido
             ,is_reach, is_first_reach, is_naki, naki_count
             ,is_tenpai
