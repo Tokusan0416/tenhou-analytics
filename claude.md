@@ -45,6 +45,7 @@ tests/                         # テスト
   - `raw_games`: 対局メタ情報（プレイヤー、ルール、最終スコア）
   - `raw_rounds`: 局ごとの情報（局、本場、配牌、ドラ、和了/流局結果）
   - `raw_actions`: 巡目ごとのアクション（ツモ/打牌/鳴き）
+  - `raw_hand_states`: 手牌状態（シャンテン数・待ち牌・待ち枚数）
 - `tenhou_staging`: dbt staging層 + intermediate層（ビュー）
 - `tenhou_warehouse`: DIM/FACTテーブル（ディメンショナルモデル）
   - `dim_players`: プレイヤーディメンション
@@ -58,6 +59,7 @@ tests/                         # テスト
   - `mart_player_stats`: プレイヤー別スタッツ集計
   - `mart_game_results`: 対局結果一覧（累積ポイント付き）
   - `mart_yaku_stats`: 役別アガリ集計（カテゴリ・門前副露判定付き）
+  - `mart_benchmark_stats`: Rate帯50刻み×卓×段位別のベンチマーク統計
 
 ## GCSバケット
 
@@ -66,7 +68,8 @@ tests/                         # テスト
 ## CLI
 
 - `tenhou-upload data/` — mjlogファイルをGCSにアップロード（既存スキップ）
-- `tenhou-load --source gcs` — GCSからBigQueryにロード（重複自動スキップ）
+- `tenhou-load --source gcs` — GCSからBigQueryにロード（差分のみ、高速）
+- `tenhou-load --source gcs --refresh` — rawテーブル全削除→全件再ロード
 - `tenhou-load data/` — ローカルファイルから直接BigQueryにロード
 - `--dry-run` — パースのみ実行
 - `tenhou-ask "質問"` — 自然言語でBigQueryを分析（Claude API使用、デフォルト: Haiku）
@@ -155,6 +158,10 @@ tests/                         # テスト
 - [x] 効率指標（攻撃効率/守備効率/総合効率）KPI・全タブ表・対局履歴に追加
 - [x] 流局詳細・ロン/ツモ比率の可視化
 - [x] 自然言語SQL分析（Claude API + tenhou-ask CLI）
+- [x] 同帯プレイヤー比較機能を追加（Rate50刻み/段位帯ベンチマーク）
+- [x] 手役分析タブ（9指標KPI + 推移 + 役別詳細）
+- [x] 7指標追加（シャンテン戻し率/遠鳴き率/親連チャン率/副露和了率/リーチ後放銃率/ピンフ率/タンピン率）
+- [x] 巡目×シャンテン数ヒートマップ
 - [ ] Slack連携（自然言語分析をSlack経由で実行）
 - [ ] 待ち形判定（面子分解ベースの正確な実装が必要、副露後の短い手牌への対応が課題）
 - [ ] SHUFFLE（牌山生成）の実装

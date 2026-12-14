@@ -1,64 +1,82 @@
 # tenhou-analytics
 
-天鳳の対局ログ（mjlogファイル）を解析し、BigQuery上で自分の麻雀を分析するための環境。
+天鳳（オンライン麻雀）の対局ログを解析し、BigQuery + dbt + Streamlit で麻雀の成績を分析する個人プロジェクト。
 
-## 概要
+## 特徴
 
-天鳳からダウンロードしたmjlogファイルをパース・構造化し、BigQueryにロードした上でdbtによるデータモデリングを行う。
-最終的にはSQLでの分析やStreamlitでの可視化を目指す。
+- **牌譜パーサー**: 天鳳のmjlogファイル（gzip圧縮XML）を完全にパースし、手牌追跡・シャンテン数計算まで実行
+- **データウェアハウス**: BigQuery上にdbtで25モデルのディメンショナルモデルを構築（82テスト、ymlカバレッジ100%）
+- **ダッシュボード**: Streamlitで13タブ・約30指標の成績分析ダッシュボードを提供
+- **自然言語分析**: Claude APIで自然言語の質問をSQLに変換し、BigQuery上で即座に分析
+- **CI/CD**: GitHub Actions + Workload Identity Federation + Cloud Run で完全自動デプロイ
 
 ## アーキテクチャ
 
 ```
-mjlogファイル → [tenhou-upload] → GCS → [tenhou-load] → BigQuery raw tables → [dbt] → 分析用テーブル
-                                                                                          ↓
-                                                                              [tenhou-ask] 自然言語分析（Claude API）
+mjlog → [tenhou-upload] → GCS → [tenhou-load] → BigQuery raw
+                                                      ↓
+                                                   [dbt] staging → intermediate → warehouse → marts
+                                                      ↓                                        ↓
+                                               [tenhou-ask]                              [Streamlit]
+                                            自然言語SQL分析                           ダッシュボード
+                                            (Claude API)                            (Cloud Run)
 ```
 
-### データパイプライン
+## 技術スタック
 
-1. **mjlog Parser**（Python）: gzip圧縮XMLをパースし構造化データに変換
-2. **BigQuery Loader**（Python）: パース結果をBigQueryのrawテーブルにロード
-3. **dbt**: rawテーブルからstaging → intermediate → martsへモデリング
-4. **可視化**（将来）: Streamlit等でダッシュボード構築
+| カテゴリ | 技術 |
+|---|---|
+| 言語 | Python 3.12 |
+| パッケージ管理 | uv |
+| データウェアハウス | BigQuery |
+| データモデリング | dbt-core |
+| 可視化 | Streamlit + Plotly |
+| LLM | Claude API（Anthropic SDK） |
+| インフラ | GCP（Cloud Run, GCS, BigQuery） |
+| CI/CD | GitHub Actions + Workload Identity Federation |
+| コンテナ | Docker |
+| Lint/Format | ruff |
 
-### mjlogフォーマット
+## ダッシュボード
 
-mjlogファイルはgzip圧縮されたXML。主要な要素:
+13タブ構成の分析ダッシュボード:
 
-| 要素 | 内容 |
-|------|------|
-| `<GO>` | ゲーム種別（四麻/三麻、東風/東南等） |
-| `<UN>` | プレイヤー情報（名前、段位、レート） |
-| `<INIT>` | 局の初期状態（配牌、点数、親、ドラ） |
-| `<T>/<U>/<V>/<W>` | 各プレイヤー(0-3)のツモ |
-| `<D>/<E>/<F>/<G>` | 各プレイヤー(0-3)の打牌 |
-| `<N>` | 鳴き（ポン/チー/カン） |
-| `<AGARI>` | 和了（役、点数、支払い） |
-| `<RYUUKYOKU>` | 流局 |
+| タブ | 主な機能 |
+|---|---|
+| 総合 | KPI（順位/効率/攻撃/守備）、レーダーチャート、同帯プレイヤー比較 |
+| 状況別分析 | アガリ/放銃種別、他家状況別、クロス分析ヒートマップ、流局詳細 |
+| 手役分析 | 手役構成比（9指標）、推移チャート、役別アガリ詳細 |
+| シャンテン分析 | 配牌シャンテン分布、巡目×シャンテン数ヒートマップ、待ち枚数分析 |
+| 相関分析 | 指標間相関ヒートマップ、散布図、ローリング推移 |
+| 推移 | 指標推移（日/月/年別）、効率推移、スタッツ一覧 |
+| 東場/南場 | 場別スタッツ比較 |
+| 親/子 | 親子別スタッツ比較 |
+| 起家別 | 席順別スタッツ比較 |
+| 局別 | 局番号別スタッツ比較 |
+| 順位状況別 | 局開始時の順位別スタッツ比較 |
+| 副露回数別 | 副露回数別スタッツ比較 |
+| 対局履歴 | 累積ポイント/Rate/段位推移（日/月別）、天鳳ビューワーリンク |
 
-牌IDは0-135の整数。`ID // 4` で牌種（0-33）に変換可能。
+### 主要指標
 
-## ディレクトリ構成
+**対局レベル**: 平均順位、トップ率、連対率、ラス率、合計/平均ポイント
 
-```
-tenhou-analytics/
-├── pyproject.toml
-├── data/                        # mjlogファイル（.gitignore済み）
-├── src/
-│   └── tenhou_analytics/
-│       ├── parser/              # mjlog → 構造化データへのパース
-│       ├── loader/              # BigQueryへのロード
-│       └── assistant/           # 自然言語SQL分析（Claude API）
-├── dbt/                         # dbtプロジェクト
-│   └── models/
-│       ├── staging/             # rawテーブルの型変換・リネーム
-│       ├── intermediate/        # 局単位・巡目単位の中間テーブル
-│       └── marts/               # 分析用の最終テーブル
-├── apps/                        # Webアプリ
-│   └── mahjong-dashboard/       # Streamlitダッシュボード
-└── tests/
-```
+**局レベル**: アガリ率、放銃率、リーチ率、副露率、被ツモ率、局収支、攻撃効率、守備効率、総合効率
+
+**手役**: ピンフ率、タンヤオ率、タンピン率、チートイ率、染め率、トイトイ率、リーチ率、役牌率、一発率
+
+**詳細**: 副露和了率、リーチ後放銃率、親連チャン率、シャンテン戻し率、遠鳴き率
+
+## dbtモデル構成
+
+| レイヤー | モデル数 | 内容 |
+|---|---|---|
+| staging | 4 | rawテーブルの1:1変換 |
+| intermediate | 10 | 副露/リーチ順序/アガリ巡目/手牌追跡/シャンテン戻し/遠鳴き/親連チャン/役展開 |
+| warehouse | 7 | DIM（players, game_types, rounds）/ FCT（games, rounds, round_player_stats, tenpai_stats） |
+| marts | 4 | player_stats, game_results, yaku_stats, benchmark_stats |
+
+25モデル、82テスト、ymlカバレッジ100%。
 
 ## セットアップ
 
@@ -66,56 +84,29 @@ tenhou-analytics/
 # 依存関係のインストール
 uv sync
 
-# mjlogファイルをdata/に配置
-# ファイル名例: 2026080814gm-0089-0000-fee5c4f5&tw=0.mjlog
+# GCP認証
+gcloud auth application-default login
 ```
 
 ## 使い方
 
-### mjlogパーサー
-
-```python
-from tenhou_analytics.parser import parse_mjlog
-
-game = parse_mjlog("data/2026080814gm-0089-0000-fee5c4f5&tw=0.mjlog")
-
-# 対局情報
-print(game.game_id)
-print(game.players[game.my_seat].name)  # 自分のプレイヤー名
-print(game.final_points)  # 最終ポイント
-
-# 各局の結果
-for r in game.rounds:
-    print(f"局={r.round_number} 本場={r.honba} 結果={type(r.result).__name__}")
-```
-
-### 新しい対局ログの追加手順
-
-対局後にmjlogファイルをダウンロードしたら、以下の3ステップで反映できます。
+### 対局データの追加
 
 ```bash
-# 1. mjlogファイルをdata/に配置してGCSにアップロード
+# 1. mjlogファイルをGCSにアップロード
 uv run tenhou-upload data/
 
-# 2. GCSからBigQueryにロード（既存データはスキップ）
+# 2. GCSからBigQueryにロード（差分のみ、高速）
 uv run tenhou-load --source gcs
 
 # 3. dbtモデルを更新
 cd dbt && uv run --group dbt dbt run --profiles-dir . && cd ..
 ```
 
-Streamlitを開けば新しいデータが反映されています。
-
-### その他のコマンド
+### フルリフレッシュ（スキーマ変更時）
 
 ```bash
-# ローカルファイルから直接BigQueryにロード（GCS経由しない場合）
-uv run tenhou-load data/
-
-# パースのみ確認（BigQueryにはロードしない）
-uv run tenhou-load --source gcs --dry-run
-
-# dbt フルリフレッシュ（テーブルを再作成）
+uv run tenhou-load --source gcs --refresh
 cd dbt && uv run --group dbt dbt run --profiles-dir . --full-refresh && cd ..
 ```
 
@@ -126,150 +117,54 @@ cd dbt && uv run --group dbt dbt run --profiles-dir . --full-refresh && cd ..
 uv run streamlit run apps/mahjong-dashboard/app.py
 
 # Docker
-cd apps/mahjong-dashboard
-docker build --platform linux/amd64 -t mahjong-dashboard .
+docker build --platform linux/amd64 -t mahjong-dashboard apps/mahjong-dashboard/
 docker run -p 8080:8080 -v $HOME/.config/gcloud:/root/.config/gcloud:ro \
   -e GCP_PROJECT_ID=your-project-id mahjong-dashboard
-
-# Cloud Runへのデプロイ
-IMAGE=asia-northeast1-docker.pkg.dev/$GCP_PROJECT_ID/tenhou-apps/mahjong-dashboard:latest
-docker build --platform linux/amd64 -t $IMAGE apps/mahjong-dashboard/
-docker push $IMAGE
-gcloud run deploy mahjong-dashboard --image=$IMAGE --region=asia-northeast1 \
-  --service-account=mahjong-dashboard@$GCP_PROJECT_ID.iam.gserviceaccount.com \
-  --set-env-vars="GCP_PROJECT_ID=$GCP_PROJECT_ID" \
-  --port=8080 --memory=512Mi --allow-unauthenticated
 ```
 
-### 自然言語分析（tenhou-ask）
-
-自然言語で質問すると、Claude APIがSQLを生成しBigQueryで実行・結果を要約します。
+### 自然言語分析
 
 ```bash
-# 環境変数にAnthropicのAPIキーを設定
-export ANTHROPIC_API_KEY=sk-ant-xxx
-
-# 質問を引数で指定
+# 質問を引数で指定（デフォルト: Haiku）
 uv run tenhou-ask "直近10戦の平均順位は？"
 
-# 詳細表示（生成SQLも出力）
-uv run tenhou-ask -v "アガリ率が一番高い役は？"
-
-# SQL生成のみ（実行しない）
-uv run tenhou-ask --sql-only "月別の成績推移"
-
-# Sonnetで高精度な分析（比較・示唆出しに有効）
+# Sonnetで高精度な分析
 uv run tenhou-ask --model claude-sonnet-4-6 "先月と比べて今月改善された指標は？"
 
-# 対話モード（引数なしで実行）
+# 対話モード
 uv run tenhou-ask
 ```
 
-### テスト
-
-```bash
-# Pythonテスト
-uv run pytest -v
-
-# dbtテスト（not_null, unique, accepted_values等）
-cd dbt && uv run --group dbt dbt test --profiles-dir . && cd ..
-```
-
-### dbt Docs（ドキュメント・リネージュ）
-
-```bash
-cd dbt && uv run --group dbt dbt docs generate --profiles-dir . && uv run --group dbt dbt docs serve --profiles-dir . && cd ..
-```
-
-### schema.ymlひな型の自動生成
-
-新しいモデルを追加した際に、codegenでyamlのひな型を生成できます。
-
-```bash
-cd dbt && ./scripts/generate_schema.sh <model_name> && cd ..
-
-# 全モデル一括
-cd dbt && ./scripts/generate_schema.sh --all && cd ..
-```
-
-生成されたひな型に `description` とテストを追記し、`_<model_name>.yml` として保存してください。
-
-## dbtレイヤー構成
-
-| レイヤー | データセット | 内容 |
-|---|---|---|
-| staging | `tenhou_staging` | rawテーブルの1:1変換 |
-| intermediate | `tenhou_staging` | 副露/リーチ順序/アガリ巡目/巡目別手牌状態の導出 |
-| warehouse | `tenhou_warehouse` | DIM/FACTテーブル |
-| marts | `tenhou_marts` | レポート・可視化用の集計テーブル |
-
-### warehouseのテーブル
-
-- `dim_players`: プレイヤーディメンション
-- `dim_game_types`: ゲーム種別ディメンション
-- `fct_games`: 対局 × プレイヤーのファクト（順位・ポイント）
-- `fct_rounds`: 局ファクト
-- `fct_round_player_stats`: プレイヤー × 局のファクト（全スタッツの算出基盤、ダブロン対応）
-- `fct_tenpai_stats`: テンパイ情報ファクト（配牌シャンテン・テンパイ巡目・待ち枚数・局結果）
-
-### martsのテーブル
-
-- `mart_player_stats`: プレイヤー別スタッツ集計（平均順位、アガリ率、放銃率、副露率、リーチ率等）
-- `mart_game_results`: 対局結果一覧（順位推移・累積ポイント付き）
-- `mart_yaku_stats`: 役別アガリ回数集計
-
 ## CI/CD
 
-GitHub Actionsで自動化しています。認証はWorkload Identity Federation（サービスアカウントキー不要）。
+GitHub Actionsで自動化。認証はWorkload Identity Federation（サービスアカウントキー不要）。
 
 ### PR時（ci.yml）
 
 | ステップ | 内容 |
 |---|---|
-| ruff lint + format check | Pythonコードの品質チェック |
-| pytest | パーサーのユニットテスト |
+| ruff lint + format | Pythonコードの品質チェック |
+| pytest | パーサー・アシスタントのユニットテスト |
+| dbt ymlカバレッジ | 全モデルにymlが存在するかチェック |
 | dbt compile | SQLの構文チェック |
-| dbt test | not_null / unique / accepted_values テスト（BQ接続） |
 
 ### mainマージ時（deploy.yml）
 
 | ジョブ | 内容 |
 |---|---|
 | lint-and-test | ruff + pytest |
-| deploy | Docker build → Artifact Registry push → Cloud Run デプロイ |
-| dbt-run | dbt run（BQテーブル更新） + dbt test |
+| deploy | Docker build → Artifact Registry → Cloud Run |
+| dbt-run | dbt run + dbt test |
 
-### ブランチ運用
+## 設計方針
 
-mainへの直接pushは禁止。`feature/xxx` ブランチでPRを作成し、CIが通ったことを確認してからマージ。
+- **ビジネスロジックはDWH側に集約**: 判定ロジック（アガリ判定、手役判定等）はdbtのカラムとして定義。アプリは `mean()` / `sum()` / `count()` のみ
+- **自然言語分析との統合**: dbtのカラムを直接SQLでクエリ可能にし、`tenhou-ask` からも同じ指標で分析可能
+- **ymlカバレッジ100%**: 全モデルにdescription + not_nullテスト。CIで自動チェック
 
 ## コスト
 
-- **BigQuery**: 無料枠（10GBストレージ、1TBクエリ/月）で十分
-- **Cloud Run**: スケールtoゼロで使わない時はコスト0
-- **dbt-core**: OSS版を使用（無料）
-- **GCS**: 必要に応じて利用（無料枠5GB）
-- **GitHub Actions**: パブリックリポジトリは無料
-- **Claude API**: 従量課金（Haiku使用で月$1未満）
-
-## 開発状況
-
-### 完了
-
-- [x] mjlogパーサー実装
-- [x] BigQueryローダー / GCS連携
-- [x] dbtプロジェクト（staging/intermediate/warehouse/marts）
-- [x] Streamlitダッシュボード（apps/mahjong-dashboard/）
-- [x] dbt schema.yml / テスト整備（persist_docs有効、57テスト、codegen導入）
-- [x] Docker化 / Cloud Runデプロイ
-- [x] CI/CD（GitHub Actions + Workload Identity Federation）
-- [x] 手牌追跡・シャンテン分析・待ち形分析（mahjongライブラリ）
-- [x] ダブロン対応（2人目の詳細情報を全レイヤーに保持）
-- [x] Streamlitリファクタ（DWH側にビジネスロジック集約、アプリは薄い集計層）
-- [x] 自然言語SQL分析（Claude API + BigQuery、CLIコマンド `tenhou-ask`）
-
-### 今後のステップ
-
-1. **待ち形判定の精度改善** — HandCalculatorによる面子分解ベースに置き換え
-2. **SHUFFLE（牌山生成）** — 牌山を再現し残り枚数・ツモ期待値を計算
-3. **Slack連携** — Slack経由で自然言語分析を実行
+全てGCPの無料枠 + 最小限の従量課金で運用:
+- BigQuery: 無料枠（10GB / 1TB/月）
+- Cloud Run: スケールtoゼロ
+- Claude API: Haiku使用で月$1未満
